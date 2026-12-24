@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+## Unreleased
+
+### Added
+- FastAPI service for shipment registration, lifecycle updates, and telemetry ingestion.
+- SQLite persistence with constraints, foreign keys, WAL mode, and lookup indexes.
+- Versioned, explainable temperature-excursion and operational-risk heuristic.
+- Dashboard metrics for shipments, telemetry, sample compliance, and attention triage.
+- Responsive browser dashboard with shipment creation, detail views, status updates, and telemetry forms.
+- Optional shared API-key guard, production configuration validation, and HTTP security headers.
+- Unit/API tests, explicit opt-in synthetic demo seeding, GitHub Actions CI, Dockerfile, and Compose deployment.
+- Product, setup, API, architecture, scoring, deployment, and troubleshooting documentation.
+
+### Notes
+- This release does not include live sensor-vendor integrations, route optimisation, notification delivery, user accounts/RBAC, or a validated food-safety model.
+- The risk output is an operational heuristic and must not replace approved handling or product-disposition procedures.

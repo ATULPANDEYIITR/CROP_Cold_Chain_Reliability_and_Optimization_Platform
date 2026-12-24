@@ -6,50 +6,52 @@ Build a dependable cold-chain operations platform for tracking shipments, record
 
 ## Definition of done
 
-- [ ] A documented local setup works from a clean Python environment.
-- [ ] Shipments can be created, listed, inspected, updated, and closed through validated API operations.
-- [ ] Temperature readings can be ingested and queried with timestamps and optional humidity / door state.
-- [ ] Temperature-band excursions are detected consistently and explained in the response.
-- [ ] A deterministic, documented heuristic produces shipment risk levels and actionable recommendations.
-- [ ] Dashboard metrics are derived from persisted records; empty data is represented honestly.
-- [ ] SQLite operations use parameterized SQL, bounded inputs, and safe transaction handling.
-- [ ] Optional API-key protection is available for write operations and production mode fails closed without a key.
-- [ ] The browser interface is responsive, keyboard accessible, and usable without a third-party frontend CDN.
-- [ ] Unit and API tests cover validation, persistence, risk scoring, and key edge cases.
-- [ ] CI installs dependencies, runs linting and tests, and builds the container image.
-- [ ] Docker deployment has a non-root runtime, persistent database volume, and health check.
-- [ ] README, CHANGELOG, .env.example, .gitignore, PLAN, and PROGRESS describe the delivered system accurately.
-- [ ] No secrets, fabricated operational data, unrelated features, or paid-service dependencies are introduced.
+- [x] Implement shipment creation, listing, inspection, status updates, and controlled lifecycle transitions.
+- [x] Ingest validated temperature readings with timestamps and optional humidity / door state.
+- [x] Detect samples outside each shipment's configured temperature band.
+- [x] Produce a deterministic, documented heuristic risk level and operator recommendations.
+- [x] Derive dashboard counts and compliance from persisted data; represent empty data honestly.
+- [x] Use parameterized SQLite queries, foreign keys, constraints, and bounded inputs.
+- [x] Support API-key protection; production mode fails closed without a sufficiently long key.
+- [x] Provide a responsive browser interface with keyboard focus states and reduced-motion handling.
+- [x] Add unit and API tests for risk scoring, persistence, validation, authentication, and edge cases.
+- [x] Configure CI to install dependencies, lint, test, compile, and build the container image.
+- [x] Add non-root Docker deployment with persistent storage and health checks.
+- [x] Document setup, usage, API, configuration, architecture, scoring assumptions, deployment, and troubleshooting.
+- [x] Keep synthetic demo records opt-in and label them clearly.
+- [ ] Run the test suite, lint, compilation, and image build in an execution environment.
+- [ ] Complete a fresh clone verification and observe successful GitHub Actions runs.
+- [ ] Complete a deployment smoke test and backup/restore drill before production use.
 
 ## Milestones
 
-### P0 — Preserve and inspect
-- Verify repository access, default branch, source tree, issues, pull requests, and commit history.
-- Preserve the pre-work revision before editing.
+### P0 — Preserve and inspect — complete
+- Verified access and default branch.
+- Preserved the pre-work revision on `backup-before-agent`.
+- Inspected source tree, README, dependencies, commit history, issues, pull requests, and workflow presence.
 
-### P1 — Define the operating model
-- Establish shipment and telemetry schemas, API boundaries, data retention expectations, and explicit risk-scoring assumptions.
-- Keep demo data opt-in and label all heuristic outputs.
+### P1 — Define the operating model — complete
+- Defined shipment and telemetry schemas, state transitions, API boundaries, and explicit risk-scoring assumptions.
+- Kept demo data opt-in and labelled heuristic outputs.
 
-### P2 — Deliver the application
-- Implement configuration, SQLite persistence, validation, domain services, API endpoints, and a responsive operations dashboard.
-- Add secure write-route authentication when configured and require it in production.
+### P2 — Deliver the application — implemented
+- Implemented configuration, SQLite persistence, validation, domain services, API routes, and a responsive operations dashboard.
+- Added a shared API-key gate for API routes when configured and production startup validation.
 
-### P3 — Verify and harden
-- Add unit and API tests for normal, boundary, invalid, and empty-data paths.
-- Add linting, CI, container build, non-root execution, and health checks.
-- Review documentation and repository hygiene.
+### P3 — Verify and harden — configured; execution pending
+- Added unit/API tests, Ruff configuration, CI, Dependabot, HTTP security headers, a non-root container, and a persistent Compose volume.
+- Local verification is pending because a clean clone from GitHub could not be fetched in this execution environment.
 
-### P4 — Release readiness
-- Recheck the final Git tree, workflow definition, and commit history.
-- Run tests and a clean-clone verification where an execution environment is available.
-- Publish a release only after executable verification is available; do not represent unrun checks as passing.
+### P4 — Release readiness — pending
+- Observe CI success, perform clean-clone verification, and run deployed-service smoke tests.
+- Create annotated backup/release tags only when a tag-writing interface is available and executable checks pass.
 
 ## Key decisions
 
-- **Python + FastAPI:** a small, typed API with automatic OpenAPI documentation.
-- **SQLite:** zero-service local persistence for the initial single-instance deployment; use a managed database before multi-replica scaling.
-- **Vanilla HTML/CSS/JavaScript:** no frontend build chain or external CDN is required.
+- **Python + FastAPI:** a typed API with an OpenAPI schema.
+- **SQLite:** zero-service local persistence for the initial single-instance deployment; migrate to a managed database before multi-replica scaling.
+- **Vanilla HTML/CSS/JavaScript:** no frontend build chain or third-party CDN is required.
 - **Transparent heuristic risk:** operational triage only, not a validated food-safety model.
 - **No automatic control actions:** recommendations are advisory and require an operator to follow approved SOPs.
 - **No fabricated records:** an empty database produces explicit empty states; sample data is inserted only by an explicit seed command.
+- **No release yet:** a configured pipeline is not evidence of a passing pipeline or production deployment.
