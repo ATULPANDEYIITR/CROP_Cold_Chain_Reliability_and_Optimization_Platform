@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -125,7 +125,7 @@ def test_status_transitions_are_enforced(client):
 
 def test_future_telemetry_timestamp_is_rejected(client):
     created = create_shipment(client, "SHP-FUTURE-001")
-    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
     response = client.post(
         f"/api/v1/shipments/{created['id']}/telemetry",
         json={"temperature_c": 4.0, "recorded_at": future},

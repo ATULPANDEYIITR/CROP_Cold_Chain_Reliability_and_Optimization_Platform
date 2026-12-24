@@ -1,9 +1,9 @@
 """Database-backed shipment and telemetry operations."""
 
-from datetime import datetime, timezone, timedelta
 import sqlite3
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from .risk import evaluate_shipment
 
@@ -26,7 +26,7 @@ class NotFoundError(Exception):
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def to_iso(value: datetime | None) -> str | None:

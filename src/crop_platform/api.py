@@ -1,11 +1,12 @@
 """FastAPI application and HTTP boundary for CROP."""
 
-from contextlib import asynccontextmanager
-from pathlib import Path
 import logging
 import secrets
 import sqlite3
-from typing import Generator
+from collections.abc import Generator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse
@@ -106,7 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/health", tags=["system"])
-    def health(connection: sqlite3.Connection = Depends(database)):
+    def health(connection: Annotated[sqlite3.Connection, Depends(database)]):
         connection.execute("SELECT 1").fetchone()
         return {"status": "ok", "service": "crop-cold-chain-platform", "version": "1.0.0"}
 

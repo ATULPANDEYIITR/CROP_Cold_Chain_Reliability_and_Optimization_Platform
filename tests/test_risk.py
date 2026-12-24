@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from src.crop_platform.risk import evaluate_shipment
 
@@ -18,7 +18,7 @@ def reading(temperature, *, door_open=False, recorded_at=None):
     return {
         "temperature_c": temperature,
         "door_open": door_open,
-        "recorded_at": recorded_at or datetime.now(timezone.utc).isoformat(),
+        "recorded_at": recorded_at or datetime.now(UTC).isoformat(),
     }
 
 

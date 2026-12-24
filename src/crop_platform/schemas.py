@@ -1,6 +1,6 @@
 """Validated request schemas for the public API."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -16,7 +16,7 @@ def require_timezone(value: datetime | None) -> datetime | None:
     if value is not None and value.tzinfo is None:
         raise ValueError("Datetime values must include a timezone offset.")
     if value is not None:
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
     return None
 
 
