@@ -1,7 +1,7 @@
 """SQLite schema and connection management."""
 
-import sqlite3
 from pathlib import Path
+import sqlite3
 
 
 SCHEMA = """

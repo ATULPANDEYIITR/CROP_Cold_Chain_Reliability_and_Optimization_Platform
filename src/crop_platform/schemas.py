@@ -1,9 +1,9 @@
 """Validated request schemas for the public API."""
 
-from datetime import UTC, datetime
-from typing import Literal
+from datetime import datetime, UTC
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from typing import Literal
 
 
 ShipmentStatus = Literal[
@@ -75,7 +75,7 @@ class ShipmentUpdate(BaseModel):
 
 
 class TelemetryCreate(BaseModel):
-    recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    recorded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     temperature_c: float = Field(ge=-80, le=80)
     humidity_percent: float | None = Field(default=None, ge=0, le=100)
     door_open: bool = False

@@ -3,7 +3,7 @@
 This is an operational triage aid, not a validated food-safety or shelf-life model.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime, UTC
 from typing import Any
 
 

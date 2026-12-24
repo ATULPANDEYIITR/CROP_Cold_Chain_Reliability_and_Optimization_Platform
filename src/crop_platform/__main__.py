@@ -1,8 +1,8 @@
 """Run the CROP service with python -m src.crop_platform."""
 
-import uvicorn
-
 from .api import app
+
+import uvicorn
 
 
 if __name__ == "__main__":

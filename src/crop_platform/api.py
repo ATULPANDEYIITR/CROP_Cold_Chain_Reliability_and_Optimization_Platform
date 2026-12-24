@@ -171,11 +171,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/shipments", tags=["shipments"])
     def shipments(
+        connection: Annotated[sqlite3.Connection, Depends(database)],
         q: str | None = Query(default=None, max_length=100),
         status_filter: str | None = Query(default=None, alias="status"),
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
-        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         if status_filter and status_filter not in STATUSES:
             raise HTTPException(status_code=422, detail="Unsupported shipment status.")
@@ -268,8 +268,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def shipment_telemetry(
         shipment_id: str,
-        limit: int = Query(default=100, ge=1, le=500),
         connection: Annotated[sqlite3.Connection, Depends(database)],
+        limit: int = Query(default=100, ge=1, le=500),
     ):
         try:
             items = list_telemetry(connection, shipment_id, limit)
