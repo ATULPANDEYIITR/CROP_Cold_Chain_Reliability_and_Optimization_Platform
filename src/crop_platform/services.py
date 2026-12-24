@@ -166,17 +166,58 @@ def list_telemetry(
     return [telemetry_from_row(row) for row in rows]
 
 
+def get_risks(
+    connection: sqlite3.Connection, shipments: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Evaluate many shipments with bounded, batched telemetry reads."""
+    if not shipments:
+        return {}
+
+    readings_by_shipment: dict[str, list[dict[str, Any]]] = {}
+    shipment_ids = [shipment["id"] for shipment in shipments]
+
+    # Stay below SQLite builds configured with the traditional 999 bind-variable limit.
+    for offset in range(0, len(shipment_ids), 900):
+        batch = shipment_ids[offset : offset + 900]
+        placeholders = ",".join("?" for _ in batch)
+        rows = connection.execute(
+            f"""
+            SELECT shipment_id, recorded_at, temperature_c, humidity_percent, door_open
+            FROM (
+                SELECT
+                    shipment_id,
+                    recorded_at,
+                    temperature_c,
+                    humidity_percent,
+                    door_open,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY shipment_id
+                        ORDER BY recorded_at DESC, id DESC
+                    ) AS reading_rank
+                FROM telemetry
+                WHERE shipment_id IN ({placeholders})
+            )
+            WHERE reading_rank <= 500
+            ORDER BY shipment_id, recorded_at ASC
+            """,
+            batch,
+        ).fetchall()
+        for row in rows:
+            readings_by_shipment.setdefault(row["shipment_id"], []).append(
+                telemetry_from_row(row)
+            )
+
+    return {
+        shipment["id"]: evaluate_shipment(
+            shipment, readings_by_shipment.get(shipment["id"], [])
+        )
+        for shipment in shipments
+    }
+
+
 def get_risk(connection: sqlite3.Connection, shipment: dict[str, Any]) -> dict[str, Any]:
-    rows = connection.execute(
-        """
-        SELECT recorded_at, temperature_c, humidity_percent, door_open
-        FROM telemetry WHERE shipment_id = ?
-        ORDER BY recorded_at DESC LIMIT 500
-        """,
-        (shipment["id"],),
-    ).fetchall()
-    readings = [telemetry_from_row(row) for row in rows]
-    return evaluate_shipment(shipment, readings)
+    """Evaluate one shipment using the same bounded batch implementation."""
+    return get_risks(connection, [shipment])[shipment["id"]]
 
 
 def list_shipments(

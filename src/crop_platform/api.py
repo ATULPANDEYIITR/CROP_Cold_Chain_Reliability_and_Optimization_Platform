@@ -21,6 +21,7 @@ from .services import (
     add_telemetry,
     create_shipment,
     get_risk,
+    get_risks,
     get_shipment,
     list_shipments,
     list_telemetry,
@@ -142,8 +143,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else None
         )
         recent_rows, _ = list_shipments(connection, limit=1000)
+        recent_risks = get_risks(connection, recent_rows)
         recent = [
-            {**shipment, "risk": get_risk(connection, shipment)}
+            {**shipment, "risk": recent_risks[shipment["id"]]}
             for shipment in recent_rows
         ]
         attention = [
@@ -182,9 +184,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         items, total = list_shipments(
             connection, query=q, status=status_filter, limit=limit, offset=offset
         )
+        risk_by_id = get_risks(connection, items)
         return {
             "items": [
-                {**item, "risk": get_risk(connection, item)}
+                {**item, "risk": risk_by_id[item["id"]]}
                 for item in items
             ],
             "total": total,
@@ -280,11 +283,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/recommendations", tags=["operations"])
     def recommendations(connection: Annotated[sqlite3.Connection, Depends(database)]):
         items, _ = list_shipments(connection, limit=100)
+        eligible = [
+            item for item in items
+            if item["status"] not in {"delivered", "cancelled"}
+        ]
+        risk_by_id = get_risks(connection, eligible)
         result = []
-        for item in items:
-            if item["status"] in {"delivered", "cancelled"}:
-                continue
-            risk = get_risk(connection, item)
+        for item in eligible:
+            risk = risk_by_id[item["id"]]
             if risk["level"] in {"moderate", "high", "critical", "unknown"}:
                 result.append({
                     "shipment_id": item["id"],

@@ -149,3 +149,24 @@ def test_read_api_routes_require_api_key(client):
     assert response.status_code == 401
     allowed = client.get("/api/v1/dashboard", headers={"X-API-Key": API_KEY})
     assert allowed.status_code == 200
+
+
+
+def test_batched_shipment_list_keeps_risk_isolated_per_shipment(client):
+    first = create_shipment(client, "SHP-BATCH-001")
+    second = create_shipment(client, "SHP-BATCH-002")
+    client.post(
+        f"/api/v1/shipments/{first['id']}/telemetry",
+        json={"temperature_c": 14.0},
+        headers={"X-API-Key": API_KEY},
+    )
+
+    response = client.get(
+        "/api/v1/shipments",
+        headers={"X-API-Key": API_KEY},
+    )
+
+    assert response.status_code == 200
+    risks = {item["id"]: item["risk"] for item in response.json()["items"]}
+    assert risks[first["id"]]["level"] == "critical"
+    assert risks[second["id"]]["level"] == "unknown"
