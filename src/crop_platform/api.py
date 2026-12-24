@@ -112,7 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "service": "crop-cold-chain-platform", "version": "1.0.0"}
 
     @app.get("/api/v1/dashboard", tags=["operations"])
-    def dashboard(connection: sqlite3.Connection = Depends(database)):
+    def dashboard(connection: Annotated[sqlite3.Connection, Depends(database)]):
         shipment_counts = connection.execute(
             """
             SELECT
@@ -175,7 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_filter: str | None = Query(default=None, alias="status"),
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
-        connection: sqlite3.Connection = Depends(database),
+        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         if status_filter and status_filter not in STATUSES:
             raise HTTPException(status_code=422, detail="Unsupported shipment status.")
@@ -200,7 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     def create_shipment_route(
         payload: ShipmentCreate,
-        connection: sqlite3.Connection = Depends(database),
+        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         try:
             item = create_shipment(connection, payload.model_dump())
@@ -210,7 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/shipments/{shipment_id}", tags=["shipments"])
     def shipment_detail(
-        shipment_id: str, connection: sqlite3.Connection = Depends(database)
+        shipment_id: str, connection: Annotated[sqlite3.Connection, Depends(database)]
     ):
         try:
             item = get_shipment(connection, shipment_id)
@@ -231,7 +231,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def patch_shipment(
         shipment_id: str,
         payload: ShipmentUpdate,
-        connection: sqlite3.Connection = Depends(database),
+        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         try:
             item = update_shipment(
@@ -252,7 +252,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ingest_telemetry(
         shipment_id: str,
         payload: TelemetryCreate,
-        connection: sqlite3.Connection = Depends(database),
+        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         try:
             return add_telemetry(
@@ -269,7 +269,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def shipment_telemetry(
         shipment_id: str,
         limit: int = Query(default=100, ge=1, le=500),
-        connection: sqlite3.Connection = Depends(database),
+        connection: Annotated[sqlite3.Connection, Depends(database)],
     ):
         try:
             items = list_telemetry(connection, shipment_id, limit)
@@ -278,7 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"items": items, "total": len(items)}
 
     @app.get("/api/v1/recommendations", tags=["operations"])
-    def recommendations(connection: sqlite3.Connection = Depends(database)):
+    def recommendations(connection: Annotated[sqlite3.Connection, Depends(database)]):
         items, _ = list_shipments(connection, limit=100)
         result = []
         for item in items:
