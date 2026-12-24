@@ -17,7 +17,7 @@ class Settings:
         return cls(
             database_path=Path(raw_path).expanduser(),
             environment=os.getenv("CROP_ENV", "development").strip().lower(),
-            api_key=os.getenv("CROP_API_KEY") or None,
+            api_key=os.getenv("CROP_API_KEY", "").strip() or None,
         )
 
     def validate(self) -> None:
@@ -25,5 +25,5 @@ class Settings:
             raise ValueError("CROP_ENV must be development, test, or production.")
         if self.environment == "production" and not self.api_key:
             raise ValueError("CROP_API_KEY is required when CROP_ENV=production.")
-        if self.api_key is not None and len(self.api_key) < 24:
+        if self.api_key is not None and len(self.api_key.strip()) < 24:
             raise ValueError("CROP_API_KEY must contain at least 24 characters.")

@@ -193,3 +193,15 @@ def test_unknown_shipment_fields_are_rejected(client):
         headers={"X-API-Key": API_KEY},
     )
     assert response.status_code == 422
+
+
+
+@pytest.mark.parametrize("api_key", [None, "", " " * 32, "short"])
+def test_production_requires_a_nonblank_long_api_key(tmp_path, api_key):
+    settings = Settings(
+        database_path=tmp_path / "production.db",
+        environment="production",
+        api_key=api_key,
+    )
+    with pytest.raises(ValueError, match="CROP_API_KEY"):
+        settings.validate()
