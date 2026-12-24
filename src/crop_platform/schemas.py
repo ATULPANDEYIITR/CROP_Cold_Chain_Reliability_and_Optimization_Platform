@@ -21,7 +21,7 @@ def require_timezone(value: datetime | None) -> datetime | None:
 
 
 class ShipmentCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False, extra="forbid")
 
     reference: str = Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9._-]+$")
     product_name: str = Field(min_length=2, max_length=120)
@@ -47,7 +47,7 @@ class ShipmentCreate(BaseModel):
 
 
 class ShipmentUpdate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False, extra="forbid")
 
     carrier: str | None = Field(default=None, max_length=120)
     status: ShipmentStatus | None = None
@@ -75,6 +75,8 @@ class ShipmentUpdate(BaseModel):
 
 
 class TelemetryCreate(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     temperature_c: float = Field(ge=-80, le=80)
     humidity_percent: float | None = Field(default=None, ge=0, le=100)

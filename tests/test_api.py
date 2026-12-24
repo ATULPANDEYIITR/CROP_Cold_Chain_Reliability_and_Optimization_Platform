@@ -170,3 +170,26 @@ def test_batched_shipment_list_keeps_risk_isolated_per_shipment(client):
     risks = {item["id"]: item["risk"] for item in response.json()["items"]}
     assert risks[first["id"]]["level"] == "critical"
     assert risks[second["id"]]["level"] == "unknown"
+
+
+
+@pytest.mark.parametrize("temperature", [float("nan"), float("inf"), -float("inf")])
+def test_non_finite_telemetry_temperatures_are_rejected(client, temperature):
+    created = create_shipment(client, f"SHP-NONFINITE-{str(temperature)}")
+    response = client.post(
+        f"/api/v1/shipments/{created['id']}/telemetry",
+        json={"temperature_c": temperature},
+        headers={"X-API-Key": API_KEY},
+    )
+    assert response.status_code == 422
+
+
+def test_unknown_shipment_fields_are_rejected(client):
+    payload = shipment_payload("SHP-UNKNOWN-FIELD")
+    payload["temprature_max_c"] = 100
+    response = client.post(
+        "/api/v1/shipments",
+        json=payload,
+        headers={"X-API-Key": API_KEY},
+    )
+    assert response.status_code == 422
