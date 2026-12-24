@@ -126,8 +126,12 @@
       renderMetrics(results[0].metrics);
       renderAttention(results[0].attention_queue, results[0].attention_count);
       renderShipments(results[1].items, results[1].total);
+      $("#service-state").classList.remove("offline");
+      $("#service-state").lastChild.textContent = " API connected";
       $("#last-updated").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
     } catch (error) {
+      $("#service-state").classList.add("offline");
+      $("#service-state").lastChild.textContent = " API unavailable";
       $("#last-updated").textContent = "Sync failed";
       $("#shipment-rows").innerHTML = '<tr><td colspan="6" class="table-empty">' + safe(error.message) + '. Check the service and API settings, then refresh.</td></tr>';
       notify(error.message);
