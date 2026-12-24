@@ -45,7 +45,7 @@ def test_out_of_band_latest_sample_escalates_risk():
 
 
 def test_latest_door_open_and_overdue_increase_score():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     eta = (now - timedelta(minutes=20)).isoformat()
     baseline = evaluate_shipment(
         shipment(status="in_transit", eta_utc=eta),
@@ -62,7 +62,7 @@ def test_latest_door_open_and_overdue_increase_score():
 
 
 def test_delivered_shipment_is_not_scored_as_overdue():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     eta = (now - timedelta(days=1)).isoformat()
     result = evaluate_shipment(
         shipment(status="delivered", eta_utc=eta),

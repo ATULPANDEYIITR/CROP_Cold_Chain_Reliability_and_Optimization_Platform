@@ -19,7 +19,7 @@ def _parse_datetime(value: str | datetime | None) -> datetime | None:
         parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def evaluate_shipment(
@@ -40,13 +40,13 @@ def evaluate_shipment(
             "recommendations": ["Record a temperature reading to establish a baseline."],
         }
 
-    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    current = (now or datetime.now(UTC)).astimezone(UTC)
     low = float(shipment["target_min_c"])
     high = float(shipment["target_max_c"])
     width = max(high - low, 1.0)
     ordered = sorted(
         readings,
-        key=lambda item: _parse_datetime(item["recorded_at"]) or datetime.min.replace(tzinfo=timezone.utc),
+        key=lambda item: _parse_datetime(item["recorded_at"]) or datetime.min.replace(tzinfo=UTC),
     )
     temperatures = [float(item["temperature_c"]) for item in ordered]
     outside = [value for value in temperatures if value < low or value > high]

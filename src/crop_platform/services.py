@@ -32,7 +32,7 @@ def utc_now() -> datetime:
 def to_iso(value: datetime | None) -> str | None:
     if value is None:
         return None
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def shipment_from_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -127,7 +127,7 @@ def add_telemetry(
     connection: sqlite3.Connection, shipment_id: str, data: dict[str, Any]
 ) -> dict[str, Any]:
     get_shipment(connection, shipment_id)
-    recorded_at = data["recorded_at"].astimezone(timezone.utc)
+    recorded_at = data["recorded_at"].astimezone(UTC)
     if recorded_at > utc_now().replace(microsecond=0) + timedelta(minutes=5):
         raise ConflictError("Telemetry timestamp cannot be more than five minutes in the future.")
     telemetry_id = str(uuid4())
