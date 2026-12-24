@@ -1,9 +1,12 @@
-"""
-CROP_Cold_Chain_Reliability_and_Optimization_Platform
-"""
+"""CROP application entry point."""
 
-def main():
-    print("Project initialized successfully.")
+import uvicorn
+
+from src.crop_platform.api import app
+
+
+def main() -> None:
+    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")
 
 
 if __name__ == "__main__":
