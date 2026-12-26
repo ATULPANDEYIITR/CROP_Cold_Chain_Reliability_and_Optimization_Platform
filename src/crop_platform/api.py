@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
-from .database import connect, initialize_database
+from .database import SCHEMA_VERSION, connect, initialize_database
 from .schemas import (
     AuditEventType,
     RiskLevel,
@@ -114,10 +114,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def home():
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/health/live", tags=["system"])
+    def liveness():
+        """Process liveness probe; intentionally does not depend on the database."""
+        return {"status": "ok", "service": "crop-cold-chain-platform"}
+
+    @app.get("/health/ready", tags=["system"])
+    def readiness(connection: Annotated[sqlite3.Connection, Depends(database)]):
+        """Readiness probe: require an intact database at the expected schema version."""
+        try:
+            integrity = connection.execute("PRAGMA quick_check(1)").fetchone()[0]
+            schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        except sqlite3.DatabaseError as exc:
+            raise HTTPException(status_code=503, detail="Database readiness check failed.") from exc
+        if integrity != "ok" or schema_version != SCHEMA_VERSION:
+            raise HTTPException(
+                status_code=503,
+                detail="Database is not ready or requires a supported schema migration.",
+            )
+        return {
+            "status": "ok",
+            "service": "crop-cold-chain-platform",
+            "schema_version": schema_version,
+        }
+
     @app.get("/health", tags=["system"])
     def health(connection: Annotated[sqlite3.Connection, Depends(database)]):
+        """Backward-compatible database-backed health endpoint."""
         connection.execute("SELECT 1").fetchone()
-        return {"status": "ok", "service": "crop-cold-chain-platform", "version": "1.0.0"}
+        return {
+            "status": "ok",
+            "service": "crop-cold-chain-platform",
+            "version": "1.0.0",
+            "schema_version": SCHEMA_VERSION,
+        }
 
     @app.get("/api/v1/dashboard", tags=["operations"])
     def dashboard(connection: Annotated[sqlite3.Connection, Depends(database)]):

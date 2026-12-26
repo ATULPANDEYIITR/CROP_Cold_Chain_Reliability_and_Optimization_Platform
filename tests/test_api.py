@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, UTC
+import json
 import sqlite3
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 from src.crop_platform.api import create_app
 from src.crop_platform.config import Settings
 from src.crop_platform.database import connect
+from src.crop_platform.services import update_shipment
 
 
 API_KEY = "test-api-key-which-is-long-enough-12345"
@@ -49,6 +51,10 @@ def create_shipment(client, reference="SHP-TEST-001"):
 
 def test_health_and_empty_dashboard(client):
     assert client.get("/health").json()["status"] == "ok"
+    assert client.get("/health/live").json()["status"] == "ok"
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["schema_version"] == 2
     data = client.get("/api/v1/dashboard", headers={"X-API-Key": API_KEY}).json()
     assert data["metrics"]["total_shipments"] == 0
     assert data["metrics"]["temperature_compliance_pct"] is None
@@ -180,8 +186,8 @@ def test_non_finite_telemetry_temperatures_are_rejected(client, temperature):
     created = create_shipment(client, f"SHP-NONFINITE-{temperature!s}")
     response = client.post(
         f"/api/v1/shipments/{created['id']}/telemetry",
-        json={"temperature_c": temperature},
-        headers={"X-API-Key": API_KEY},
+        content=json.dumps({"temperature_c": temperature}, allow_nan=True),
+        headers={"X-API-Key": API_KEY, "Content-Type": "application/json"},
     )
     assert response.status_code == 422
 
@@ -328,3 +334,47 @@ def test_recommendations_support_risk_filter_and_pagination(client):
     assert low_response.status_code == 200
     assert low_response.json()["total"] == 1
     assert low_response.json()["items"][0]["risk"]["level"] == "low"
+
+
+def test_readiness_fails_closed_for_unsupported_schema_version(client):
+    connection = connect(client.app.state.settings.database_path)
+    try:
+        connection.execute("PRAGMA user_version = 999")
+        connection.commit()
+    finally:
+        connection.close()
+
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+
+
+def test_failed_audit_insert_rolls_back_shipment_update(client):
+    created = create_shipment(client, "SHP-AUDIT-ROLLBACK")
+    connection = connect(client.app.state.settings.database_path)
+    try:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_audit_insert
+            BEFORE INSERT ON audit_events
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated audit storage failure');
+            END
+            """
+        )
+        connection.commit()
+
+        with pytest.raises(sqlite3.IntegrityError, match="simulated audit storage failure"):
+            update_shipment(connection, created["id"], {"status": "in_transit"})
+
+        current = connection.execute(
+            "SELECT status FROM shipments WHERE id = ?",
+            (created["id"],),
+        ).fetchone()
+        assert current["status"] == "planned"
+        count = connection.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE shipment_id = ?",
+            (created["id"],),
+        ).fetchone()[0]
+        assert count == 1
+    finally:
+        connection.close()

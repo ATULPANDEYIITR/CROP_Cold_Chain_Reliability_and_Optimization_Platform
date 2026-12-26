@@ -7,8 +7,11 @@ Security reports should identify the affected CROP revision, deployment mode, an
 ## Deployment safeguards
 
 - Set a unique `CROP_API_KEY` of at least 24 characters and use `CROP_ENV=production`.
-- Keep the service behind HTTPS and a trusted reverse proxy or private network.
+- Keep the service behind HTTPS and a trusted reverse proxy or private network. Compose binds the host port to loopback by default.
 - Restrict access to the API and protect SQLite files and backups.
+- Keep the application port bound to loopback behind a trusted HTTPS reverse proxy.
+- Store verified database snapshots outside the container volume, encrypt them at rest, and restrict restore permissions.
+- Stop the application before a database restore to avoid open connections to a replaced database file.
 - Never commit `.env`, API keys, sensor credentials, or operational telemetry exports.
 - Rotate the shared API key when access changes.
 - Review GitHub Actions and dependency alerts before deploying updates.

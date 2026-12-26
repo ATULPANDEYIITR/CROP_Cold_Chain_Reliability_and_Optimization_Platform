@@ -1,10 +1,12 @@
-"""SQLite schema and connection management."""
+"""SQLite schema, versioned migrations, and connection management."""
 
 from pathlib import Path
 import sqlite3
 
 
-SCHEMA = """
+SCHEMA_VERSION = 2
+
+BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS shipments (
     id TEXT PRIMARY KEY,
     reference TEXT NOT NULL UNIQUE,
@@ -40,7 +42,9 @@ CREATE INDEX IF NOT EXISTS idx_shipments_status ON shipments(status);
 CREATE INDEX IF NOT EXISTS idx_shipments_updated ON shipments(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_telemetry_shipment_time
     ON telemetry(shipment_id, recorded_at DESC);
+"""
 
+AUDIT_EVENTS_MIGRATION = """
 -- Append-only operational history. ON DELETE RESTRICT prevents a shipment deletion
 -- from silently removing the history associated with it.
 CREATE TABLE IF NOT EXISTS audit_events (
@@ -73,6 +77,10 @@ BEGIN
 END;
 """
 
+MIGRATIONS = (
+    (2, AUDIT_EVENTS_MIGRATION),
+)
+
 
 def connect(database_path: Path) -> sqlite3.Connection:
     """Open a configured connection; callers own and must close it."""
@@ -87,9 +95,37 @@ def connect(database_path: Path) -> sqlite3.Connection:
 
 
 def initialize_database(database_path: Path) -> None:
+    """Create the baseline schema and apply pending migrations exactly once."""
     connection = connect(database_path)
     try:
-        connection.executescript(SCHEMA)
-        connection.commit()
+        current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        if current_version > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"Database schema version {current_version} is newer than this "
+                f"application supports ({SCHEMA_VERSION})."
+            )
+
+        # The baseline is idempotent and upgrades legacy databases created before
+        # schema versioning was introduced (user_version=0).
+        connection.executescript(BASE_SCHEMA)
+        if current_version < 1:
+            connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+            current_version = 1
+
+        for version, migration_sql in MIGRATIONS:
+            if version <= current_version:
+                continue
+            try:
+                connection.executescript(
+                    "BEGIN IMMEDIATE;\n"
+                    + migration_sql
+                    + f"\nPRAGMA user_version = {version};\nCOMMIT;"
+                )
+            except Exception:
+                if connection.in_transaction:
+                    connection.rollback()
+                raise
+            current_version = version
     finally:
         connection.close()

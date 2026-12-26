@@ -82,3 +82,25 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - Added regression tests for audit creation/update/telemetry events, API-key enforcement, invalid filters, append-only guards, and recommendation pagination.
 - Corrected the Ruff f-string conversion flagged by the latest main-branch CI run.
 - CI execution, application runtime, Docker build, and deployment verification for this follow-on branch remain pending until GitHub Actions runs against the pull request. No local test or production result is claimed.
+
+
+## Deployment hardening follow-on — 2026-12-26
+
+- Added schema version 2 using SQLite `PRAGMA user_version` and ordered migration logic. Existing unversioned installations are upgraded additively; newer unsupported schemas fail closed.
+- Added `/health/live` and `/health/ready`; the readiness probe verifies SQLite integrity and the application schema version. The original `/health` route remains backward compatible.
+- Added `scripts/db_maintenance.py` and `src/crop_platform/maintenance.py` for SQLite online backups, integrity/foreign-key verification, and offline restore with an automatic pre-restore safety copy.
+- Added `scripts/smoke_test.py` to verify service liveness, database readiness, and authenticated dashboard access without creating operational data.
+- Changed Docker and Compose health checks to use readiness. Compose now binds the app port to host loopback by default, enables init/graceful stop, and caps JSON container logs.
+- Expanded CI to build, start, wait for readiness, and smoke-test the production-mode container with an ephemeral API key.
+- Added regression tests for legacy database upgrades, fail-closed schema checks, backup integrity, restore correctness, and preservation of the pre-restore database.
+- The latest CI run on commit `e927c45bf04b7a342492588d06d997d9d08eccc0` cleared Ruff but failed three existing non-finite telemetry tests because HTTPX `json=` serialization rejects NaN/Infinity before requests reach the API. Those tests are being changed to send raw JSON tokens.
+- No deployment target, domain, TLS certificate, or production credentials are configured. This work prepares an installable deployment package; it does not represent a live production rollout.
+
+
+## Latest verification observations — 2026-12-26
+
+- Pull request workflow run `51911707902` for commit `e927c45bf04b7a342492588d06d997d9d08eccc0`: Ruff passed on Python 3.11, 3.12, and 3.13. Pytest reported 26 passed and 3 failed on each version. The failing non-finite-value cases were rejected by HTTPX's JSON serializer before reaching the application; their request bodies are now serialized as raw JSON with NaN/Infinity tokens to exercise API validation.
+- Added six database maintenance tests for legacy migration, unsupported schema rejection, online backup integrity, restore data correctness, pre-restore snapshot preservation, non-overwrite behaviour, corrupt-snapshot rejection, and same-path rejection. (Six test functions; one covers several boundary checks.)
+- Added health readiness tests and an audit failure-injection test to prove shipment updates roll back if their audit event cannot be written.
+- Latest deployment hardening code, tests, and CI container smoke test have been committed to the feature branch; validation of that exact revision is pending. No local test run is claimed because this environment cannot create a local clone.
+- No production host, domain, TLS certificate, or production credentials were supplied. The Docker Compose deployment profile and runbook are prepared, but no live deployment is claimed.

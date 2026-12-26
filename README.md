@@ -74,7 +74,7 @@ export CROP_API_KEY='replace-with-a-random-secret-of-at-least-24-characters'
 python main.py
 ```
 
-When `CROP_API_KEY` is set, requests to `/api/*` require the `X-API-Key` header. The health endpoint is intentionally excluded so container orchestrators can probe process readiness. The dashboard's **API settings** dialog holds the key in the browser tab's session storage; it is not written to the repository or database.
+When `CROP_API_KEY` is set, requests to `/api/*` require the `X-API-Key` header. The liveness and readiness endpoints are intentionally excluded so container orchestrators can probe the service without an API key. The dashboard's **API settings** dialog holds the key in the browser tab's session storage; it is not written to the repository or database.
 
 For any shared or production environment:
 
@@ -134,7 +134,9 @@ The recommendations endpoint returns unknown and moderate-or-higher risk shipmen
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Process and database health check; no API key required. |
+| GET | `/health` | Backward-compatible database-backed health check; no API key required. |
+| GET | `/health/live` | Process liveness probe without a database dependency. |
+| GET | `/health/ready` | Database integrity and schema readiness probe. |
 | GET | `/api/openapi.json` | OpenAPI schema. |
 | GET | `/api/v1/dashboard` | Operational metrics and attention queue. |
 | GET | `/api/v1/shipments` | List/search shipments; supports `q`, `status`, `limit`, `offset`. |
@@ -195,14 +197,15 @@ Key modules:
 
 - `src/crop_platform/api.py`: HTTP routes, middleware, application factory.
 - `config.py`: environment-backed configuration and production checks.
-- `database.py`: SQLite schema, foreign keys, indexes, append-only audit guards, and connections.
+- `database.py`: versioned SQLite schema migrations, foreign keys, indexes, append-only audit guards, and connections.
+- `maintenance.py`: verified online SQLite backup, integrity checks, and offline restore with a safety copy.
 - `schemas.py`: request validation and timezone normalization.
 - `services.py`: shipment lifecycle and persistence operations.
 - `risk.py`: versioned heuristic and operator recommendations.
 - `static/`: accessible responsive dashboard assets.
 - `scripts/seed_demo.py`: explicit synthetic demo-data generator.
 
-SQLite is suitable for this single-instance starter deployment. Startup creates missing tables and indexes, including the additive audit-events table, without rewriting existing records. This is not a versioned migration framework. Use a managed relational database and a formal migration strategy before scaling to multiple application replicas or high-volume telemetry ingestion. The initial release does not include a vendor IoT adapter, geospatial route solver, notification provider, or automated control-plane integration.
+SQLite is suitable for this single-instance deployment profile. The application tracks its database schema with `PRAGMA user_version` and applies ordered, idempotent migrations on startup; existing unversioned databases are upgraded without dropping shipment or telemetry records. Back up the database before deploying an application upgrade. Use a managed relational database before scaling to multiple application replicas or high-volume telemetry ingestion. The initial release does not include a vendor IoT adapter, geospatial route solver, notification provider, or automated control-plane integration.
 
 ## Tests and code quality
 
@@ -214,7 +217,49 @@ pytest -q
 python -m compileall -q main.py src tests scripts
 ```
 
-The test suite covers empty-state behaviour, API-key enforcement, shipment validation and conflicts, telemetry ingestion, excursion scoring, status transitions, and future timestamps.
+The test suite covers empty-state behaviour, API-key enforcement, shipment validation and conflicts, telemetry ingestion, excursion scoring, status transitions, schema upgrades, backup/restore safety, and future timestamps. CI also builds the container, starts it in production mode with a temporary API key, waits for readiness, and runs read-only application smoke checks.
+
+## Database backup, verification, and restore
+
+Run maintenance commands from the repository root with the same `CROP_DATABASE_PATH` used by the application. The backup command uses SQLite's online backup API, so committed WAL data is included. Backups are verified before being published and existing destinations are never overwritten.
+
+Create a timestamped backup:
+
+```powershell
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+python -m scripts.db_maintenance backup --destination "backups/crop-$stamp.sqlite"
+```
+
+Verify a snapshot or the live database:
+
+```powershell
+python -m scripts.db_maintenance verify --database "backups/crop-20261226-120000.sqlite"
+```
+
+Restore only during a maintenance window after stopping the application:
+
+```powershell
+docker compose stop crop
+python -m scripts.db_maintenance restore --snapshot "backups/crop-20261226-120000.sqlite"
+python -m scripts.db_maintenance verify
+docker compose up -d crop
+python -m scripts.smoke_test --base-url http://127.0.0.1:8000
+```
+
+When restoring over an existing database, the command automatically creates a timestamped `.pre-restore` safety snapshot first. Store backups outside the container volume, restrict access, encrypt them using your organization's approved storage controls, and test restores regularly. A successful SQLite integrity check does not prove that the backup is recent enough or that the application-level data is correct.
+
+## Deployment smoke test
+
+After starting the application, run the read-only smoke test. Set `CROP_API_KEY` in the shell for a protected deployment:
+
+```powershell
+$env:CROP_API_KEY = "your-configured-api-key"
+python -m scripts.smoke_test --base-url http://127.0.0.1:8000
+```
+
+It checks process liveness, database readiness, and the protected dashboard API. It does not create or modify operational records.
+
+A complete single-host deployment topology, HTTPS reverse-proxy expectations, backup/restore procedure, upgrade sequence, and production acceptance checklist are documented in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Docker deployment
 
@@ -227,7 +272,7 @@ docker compose ps
 docker compose logs -f crop
 ```
 
-The Compose service runs in production mode, as a non-root user, with a read-only container filesystem and a named persistent database volume. The container exposes port 8000; set `CROP_PORT` to change the host port. Terminate TLS at a trusted reverse proxy. Back up the named volume using your normal backup process.
+The Compose service runs in production mode, as a non-root user, with a read-only container filesystem, a named persistent database volume, bounded JSON-file logs, and a readiness health check. Its host port is bound to loopback by default so a reverse proxy on the same host can provide HTTPS without exposing the application port directly. Set `CROP_PORT` to change the loopback port. Put a trusted HTTPS reverse proxy in front of the service and use the database maintenance commands above for verified backups and restores.
 
 ## CI
 
@@ -240,6 +285,8 @@ GitHub Actions runs Ruff, the test suite, Python bytecode compilation, and a Doc
 - **Audit event update/delete is rejected:** event rows are append-only by SQLite triggers. Follow your organization's retention policy; any archive or purge must be handled as a reviewed offline database-maintenance operation, not through the API.
 - **Production startup fails:** set `CROP_API_KEY` to at least 24 characters and set `CROP_ENV=production`.
 - **Database cannot be opened:** check that the service user can write to the configured database directory or mounted volume.
+- **Readiness returns 503:** inspect the database file and schema version; run `python -m scripts.db_maintenance verify` and review the application startup logs.
+- **Restore reports a safety snapshot:** the previous database was copied to the returned `.pre-restore` path before replacement. Keep or archive it according to your recovery policy.
 - **No compliance value:** no telemetry is stored yet. Record readings; CROP intentionally does not assume compliance from missing data.
 - **No risk score:** the shipment has no samples. Record a reading before relying on its risk assessment.
 - **Status update returns 409:** the requested status transition is not allowed from the current state.

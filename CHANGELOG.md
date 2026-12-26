@@ -13,6 +13,10 @@ All notable changes to this project are documented here.
 - Optional shared API-key guard, production configuration validation, and HTTP security headers.
 - Append-only operational event history for shipment creation, shipment updates, and telemetry ingestion, with a protected audit API and recent-activity shipment detail view.
 - Risk-level filtering and offset pagination for recommendations; clarified the evaluated-candidate window.
+- Versioned SQLite schema migrations and process/database readiness probes.
+- Offline database backup, integrity verification, and safety-copy restore CLI.
+- Read-only deployment smoke test and CI container start/readiness/API smoke validation.
+- Docker Compose loopback-only port binding by default and bounded container log rotation.
 - Unit/API tests, explicit opt-in synthetic demo seeding, GitHub Actions CI, Dockerfile, and Compose deployment.
 - Product, setup, API, architecture, scoring, deployment, and troubleshooting documentation.
 
