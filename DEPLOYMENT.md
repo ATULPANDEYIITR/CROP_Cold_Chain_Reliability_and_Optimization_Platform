@@ -102,6 +102,31 @@ Configure a trusted reverse proxy on the same host to forward the public HTTPS v
 
 The reverse proxy is a deployment dependency and is not created or managed by the CROP Compose file.
 
+## 5A. Render hosting profile
+
+The root-level `render.yaml` defines the supported Render configuration for this version:
+
+- Docker web service, deployed in Singapore.
+- Starter paid compute plan.
+- A 10 GB persistent disk mounted at `/app/data`, matching `CROP_DATABASE_PATH`.
+- A generated `CROP_API_KEY` managed by Render, never committed to Git.
+- `/health/ready` as the platform health check.
+- Automatic deploys disabled so a reviewed release is deployed deliberately.
+
+Render's free web services use ephemeral filesystems and cannot attach persistent disks, so the free plan is not suitable for this SQLite deployment. Render persistent disks are single-instance resources and prevent scaling the service to multiple instances; deploys can include brief downtime. Those constraints match the current single-instance SQLite design, but they are not appropriate for horizontal scaling. Review [Render's persistent disk limitations](https://render.com/docs/disks), [web service requirements](https://render.com/docs/web-services), and [current pricing](https://render.com/pricing) before approving a paid service.
+
+At the current published rates, the Starter compute plan is approximately $7/month and a 10 GB disk at $0.25/GB-month is approximately $2.50/month, or about $9.50/month before taxes or additional usage. Pricing can change; verify the provider's current quote during service creation.
+
+Create the Render service from the repository's Blueprint only after connecting the Render account and reviewing the plan. The Blueprint does not deploy automatically. Select the reviewed `main` revision after the pull request has been merged, confirm the Singapore region and persistent disk mount, then deploy. Do not use a free service or remove the disk.
+
+After deployment, run the external `scripts/smoke_test.py` checks with the configured service URL and API key. Then open the service's console and run:
+
+```bash
+python -m scripts.backup_recovery_drill
+```
+
+The drill creates a temporary online backup of the live database, restores it to a separate temporary database, validates SQLite and foreign keys, and compares SHA-256 fingerprints and row counts for shipments, telemetry and audit events. The live database is not replaced. Its output contains counts and pass/fail status, not operational record contents. It should be run after the first deploy and after any storage or backup configuration changes.
+
 ## 6. Database backup
 
 CROP uses SQLite WAL mode. Do not copy only the crop.db file while the application is running; use the SQLite online backup API exposed by the maintenance command.

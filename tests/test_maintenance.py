@@ -7,6 +7,7 @@ import pytest
 
 from src.crop_platform.database import BASE_SCHEMA, SCHEMA_VERSION, connect, initialize_database
 from src.crop_platform.maintenance import backup_database, restore_database, verify_database
+from scripts.backup_recovery_drill import run_drill
 from src.crop_platform.services import create_shipment
 
 
@@ -184,5 +185,52 @@ def test_restore_rejects_a_newer_schema_without_changing_target(tmp_path):
         assert connection.execute(
             "SELECT COUNT(*) FROM shipments WHERE reference = 'KEEP-TARGET'"
         ).fetchone()[0] == 1
+    finally:
+        connection.close()
+
+
+def test_non_destructive_backup_recovery_drill_verifies_data_and_keeps_live_db(tmp_path):
+    database = tmp_path / "production-like.db"
+    shipment_id = create_database_with_shipment(database, "DRILL-001")
+    connection = connect(database)
+    try:
+        connection.execute(
+            """
+            INSERT INTO telemetry (
+                id, shipment_id, recorded_at, temperature_c, humidity_percent,
+                door_open, source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "DRILL-TELEMETRY-001",
+                shipment_id,
+                "2026-12-26T08:00:00Z",
+                4.5,
+                70.0,
+                0,
+                "test",
+                "2026-12-26T08:00:00Z",
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = run_drill(database)
+
+    assert result["status"] == "passed"
+    assert result["live_database_unchanged"] is True
+    assert result["data_fingerprint_match"] is True
+    assert result["verified_rows"] == {
+        "shipments": 1,
+        "telemetry": 1,
+        "audit_events": 1,
+    }
+    connection = connect(database)
+    try:
+        assert connection.execute(
+            "SELECT id FROM shipments WHERE id = ?",
+            (shipment_id,),
+        ).fetchone()["id"] == shipment_id
     finally:
         connection.close()

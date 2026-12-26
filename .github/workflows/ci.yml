@@ -74,6 +74,8 @@ jobs:
           exit 1
       - name: Run read-only application smoke tests
         run: CROP_API_KEY="$CROP_SMOKE_API_KEY" python -m scripts.smoke_test --base-url http://127.0.0.1:8000
+      - name: Run non-destructive database backup and recovery drill
+        run: docker exec crop-smoke python -m scripts.backup_recovery_drill
       - name: Stop smoke-test container
         if: always()
         run: docker rm --force crop-smoke || true

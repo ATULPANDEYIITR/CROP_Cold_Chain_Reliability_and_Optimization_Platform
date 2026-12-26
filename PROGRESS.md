@@ -114,3 +114,12 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 
 - Pull request run `51912383790` on commit `a5d9d49026bfebb088cdc84586f7f948ab570e03`: Ruff passed on Python 3.11, 3.12, and 3.13. Python 3.12 reported 34 passing tests and 3 failing non-finite telemetry cases; inspection showed FastAPI's default validation response echoed the rejected non-finite input and then failed JSON serialization. The application now has a safe `RequestValidationError` handler that returns only `type`, `loc`, and `msg`, and the non-finite regression test asserts that input values are not reflected in error responses.
 - Exact-revision validation for the newest commit is pending. No green CI, Docker build, or production deployment is claimed yet.
+
+
+## Release deployment follow-on — 2026-12-26
+
+- GitHub Actions run `51912562138` for exact commit `f84c1f448d511cccff1a5a028a1a192daf076a7c` completed successfully: Python 3.11, 3.12, and 3.13 all passed Ruff, pytest, and compileall; Docker build, production-mode container start, readiness, and authenticated API smoke checks passed.
+- Added a Render Blueprint for a Singapore-region Docker service with a paid Starter plan, a 10 GB persistent disk mounted at `/app/data`, a generated API key, readiness checks, and automatic deploys disabled.
+- Added `scripts/backup_recovery_drill.py`, a non-destructive live-database backup/restore exercise that compares verified row counts and SHA-256 fingerprints in a temporary restored copy. It never replaces the live database.
+- Extended the Docker CI job to run the recovery drill against the live test container. Exact-head CI for this follow-on commit is pending.
+- Actual Render resource creation and external smoke/recovery verification require the Render account to be connected and the paid service plan/disk to be approved. No production endpoint is claimed at this stage.

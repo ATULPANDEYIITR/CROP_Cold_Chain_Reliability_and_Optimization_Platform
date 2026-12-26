@@ -24,3 +24,7 @@ All notable changes to this project are documented here.
 ### Notes
 - This release does not include live sensor-vendor integrations, route optimisation, notification delivery, user accounts/RBAC, or a validated food-safety model.
 - The risk output is an operational heuristic and must not replace approved handling or product-disposition procedures.
+
+- Added Render Blueprint for a Singapore Docker web service with a paid persistent disk, generated API key, readiness check and manual deploy gate.
+- Added a non-destructive live-database backup/recovery drill that restores a temporary copy and compares row counts and SHA-256 data fingerprints.
+- Extended container CI to execute the backup/recovery drill against its running SQLite database.

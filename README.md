@@ -204,6 +204,7 @@ Key modules:
 - `risk.py`: versioned heuristic and operator recommendations.
 - `static/`: accessible responsive dashboard assets.
 - `scripts/seed_demo.py`: explicit synthetic demo-data generator.
+- `scripts/backup_recovery_drill.py`: non-destructive live-database backup/restore verification.
 
 SQLite is suitable for this single-instance deployment profile. The application tracks its database schema with `PRAGMA user_version` and applies ordered, idempotent migrations on startup; existing unversioned databases are upgraded without dropping shipment or telemetry records. Back up the database before deploying an application upgrade. Use a managed relational database before scaling to multiple application replicas or high-volume telemetry ingestion. The initial release does not include a vendor IoT adapter, geospatial route solver, notification provider, or automated control-plane integration.
 
@@ -217,7 +218,7 @@ pytest -q
 python -m compileall -q main.py src tests scripts
 ```
 
-The test suite covers empty-state behaviour, API-key enforcement, shipment validation and conflicts, telemetry ingestion, excursion scoring, status transitions, schema upgrades, backup/restore safety, and future timestamps. CI also builds the container, starts it in production mode with a temporary API key, waits for readiness, and runs read-only application smoke checks.
+The test suite covers empty-state behaviour, API-key enforcement, shipment validation and conflicts, telemetry ingestion, excursion scoring, status transitions, schema upgrades, backup/restore safety, and future timestamps. CI also builds the container, starts it in production mode with a temporary API key, waits for readiness, runs read-only application smoke checks, and performs a non-destructive database backup/recovery drill inside the container.
 
 ## Database backup, verification, and restore
 
@@ -260,6 +261,25 @@ python -m scripts.smoke_test --base-url http://127.0.0.1:8000
 It checks the dashboard HTML and static assets, process liveness, database readiness, and the protected dashboard API. It does not create or modify operational records.
 
 A complete single-host deployment topology, HTTPS reverse-proxy expectations, backup/restore procedure, upgrade sequence, and production acceptance checklist are documented in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Render deployment
+
+The repository includes a Render Blueprint at `render.yaml`. It describes a Docker web service in Singapore with a persistent `/app/data` disk, readiness checks, a generated API key, and automatic deploys disabled. The service is deliberately configured as a single instance because the application currently uses SQLite.
+
+Render's free web services have ephemeral filesystems and cannot attach persistent disks. A paid service is required for this deployment profile. The current Blueprint uses the Starter compute plan and a 10 GB disk; check the live [Render pricing](https://render.com/pricing) before approving deployment. See [DEPLOYMENT.md](DEPLOYMENT.md) for the deployment sequence and operational limits.
+
+After the Render service is live, set or confirm the generated `CROP_API_KEY` in the Render Environment page, run the smoke test against the public service URL, and run a non-destructive database recovery drill:
+
+```bash
+CROP_BASE_URL=https://<your-service>.onrender.com \
+CROP_API_KEY='<the configured key>' \
+python -m scripts.smoke_test
+
+# Run inside the deployed service using its Render console or connected deployment tool:
+python -m scripts.backup_recovery_drill
+```
+
+The recovery drill snapshots the live SQLite database to a temporary path, restores it to a second temporary database, and compares row counts and SHA-256 fingerprints for shipments, telemetry, and audit events. It does not replace the live database or print operational row contents.
 
 ## Docker deployment
 
