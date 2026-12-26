@@ -130,6 +130,8 @@ Recommendations are rule-based prompts for an operator to investigate. Follow ap
 
 All API responses are JSON. When an API key is configured, pass `X-API-Key: <key>` on all `/api/*` requests.
 
+The recommendations endpoint returns unknown and moderate-or-higher risk shipments by default. Supply `level=low`, `level=moderate`, `level=high`, `level=critical`, or `level=unknown` to filter to a specific level. Results support offset pagination with `limit` (maximum 100) and `offset`.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Process and database health check; no API key required. |
@@ -235,7 +237,7 @@ GitHub Actions runs Ruff, the test suite, Python bytecode compilation, and a Doc
 
 - **401 on dashboard/API:** open API settings and provide the configured key. Confirm the server and browser use the same key.
 - **Missing audit history:** events are recorded only for operations performed after the audit table was introduced; older shipment and telemetry records are not backfilled.
-- **Audit event update/delete is rejected:** event rows are append-only by SQLite triggers. Use the documented retention/archival process rather than editing historical rows.
+- **Audit event update/delete is rejected:** event rows are append-only by SQLite triggers. Follow your organization's retention policy; any archive or purge must be handled as a reviewed offline database-maintenance operation, not through the API.
 - **Production startup fails:** set `CROP_API_KEY` to at least 24 characters and set `CROP_ENV=production`.
 - **Database cannot be opened:** check that the service user can write to the configured database directory or mounted volume.
 - **No compliance value:** no telemetry is stored yet. Record readings; CROP intentionally does not assume compliance from missing data.

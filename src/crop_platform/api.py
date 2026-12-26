@@ -14,7 +14,13 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .database import connect, initialize_database
-from .schemas import AuditEventType, RiskLevel, ShipmentCreate, ShipmentUpdate, TelemetryCreate
+from .schemas import (
+    AuditEventType,
+    RiskLevel,
+    ShipmentCreate,
+    ShipmentUpdate,
+    TelemetryCreate,
+)
 from .services import (
     ConflictError,
     NotFoundError,

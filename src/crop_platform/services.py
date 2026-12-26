@@ -181,6 +181,7 @@ def update_shipment(
         connection.rollback()
         raise
 
+
 def add_telemetry(
     connection: sqlite3.Connection, shipment_id: str, data: dict[str, Any]
 ) -> dict[str, Any]:

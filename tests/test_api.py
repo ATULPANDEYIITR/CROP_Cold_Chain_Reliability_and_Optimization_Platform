@@ -253,6 +253,13 @@ def test_audit_history_records_creation_update_and_telemetry(client):
     assert len(page.json()["items"]) == 1
     assert page.json()["items"][0]["event_type"] == "shipment.created"
 
+    telemetry_events = client.get(
+        "/api/v1/audit-events?event_type=telemetry.recorded",
+        headers=headers,
+    )
+    assert telemetry_events.status_code == 200
+    assert telemetry_events.json()["total"] == 1
+
 
 def test_audit_history_requires_api_key_and_valid_filters(client):
     assert client.get("/api/v1/audit-events").status_code == 401
@@ -270,6 +277,12 @@ def test_audit_events_are_append_only(client):
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute(
                 "UPDATE audit_events SET actor = 'tampered' WHERE shipment_id = ?",
+                (created["id"],),
+            )
+        connection.rollback()
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM audit_events WHERE shipment_id = ?",
                 (created["id"],),
             )
     finally:
