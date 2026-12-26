@@ -1,10 +1,12 @@
-"""SQLite schema and connection management."""
+"""SQLite schema, versioned migrations, and connection management."""
 
 from pathlib import Path
 import sqlite3
 
 
-SCHEMA = """
+SCHEMA_VERSION = 2
+
+BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS shipments (
     id TEXT PRIMARY KEY,
     reference TEXT NOT NULL UNIQUE,
@@ -42,6 +44,43 @@ CREATE INDEX IF NOT EXISTS idx_telemetry_shipment_time
     ON telemetry(shipment_id, recorded_at DESC);
 """
 
+AUDIT_EVENTS_MIGRATION = """
+-- Append-only operational history. ON DELETE RESTRICT prevents a shipment deletion
+-- from silently removing the history associated with it.
+CREATE TABLE IF NOT EXISTS audit_events (
+    id TEXT PRIMARY KEY,
+    shipment_id TEXT NOT NULL REFERENCES shipments(id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL
+        CHECK (event_type IN ('shipment.created', 'shipment.updated', 'telemetry.recorded')),
+    occurred_at TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT 'api-client',
+    details_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_events_time
+    ON audit_events(occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_events_shipment_time
+    ON audit_events(shipment_id, occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_events_type_time
+    ON audit_events(event_type, occurred_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'audit_events are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'audit_events are append-only');
+END;
+"""
+
+MIGRATIONS = (
+    (2, AUDIT_EVENTS_MIGRATION),
+)
+
 
 def connect(database_path: Path) -> sqlite3.Connection:
     """Open a configured connection; callers own and must close it."""
@@ -56,9 +95,37 @@ def connect(database_path: Path) -> sqlite3.Connection:
 
 
 def initialize_database(database_path: Path) -> None:
+    """Create the baseline schema and apply pending migrations exactly once."""
     connection = connect(database_path)
     try:
-        connection.executescript(SCHEMA)
-        connection.commit()
+        current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        if current_version > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"Database schema version {current_version} is newer than this "
+                f"application supports ({SCHEMA_VERSION})."
+            )
+
+        # The baseline is idempotent and upgrades legacy databases created before
+        # schema versioning was introduced (user_version=0).
+        connection.executescript(BASE_SCHEMA)
+        if current_version < 1:
+            connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+            current_version = 1
+
+        for version, migration_sql in MIGRATIONS:
+            if version <= current_version:
+                continue
+            try:
+                connection.executescript(
+                    "BEGIN IMMEDIATE;\n"
+                    + migration_sql
+                    + f"\nPRAGMA user_version = {version};\nCOMMIT;"
+                )
+            except Exception:
+                if connection.in_transaction:
+                    connection.rollback()
+                raise
+            current_version = version
     finally:
         connection.close()

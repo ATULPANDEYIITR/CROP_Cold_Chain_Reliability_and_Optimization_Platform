@@ -1,5 +1,6 @@
 """Database-backed shipment and telemetry operations."""
 
+import json
 import sqlite3
 from datetime import datetime, timedelta, UTC
 from typing import Any
@@ -35,6 +36,29 @@ def to_iso(value: datetime | None) -> str | None:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
+def _record_audit_event(
+    connection: sqlite3.Connection,
+    shipment_id: str,
+    event_type: str,
+    details: dict[str, Any],
+) -> None:
+    """Append one operational event in the caller's current transaction."""
+    connection.execute(
+        """
+        INSERT INTO audit_events (id, shipment_id, event_type, occurred_at, actor, details_json)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            str(uuid4()),
+            shipment_id,
+            event_type,
+            to_iso(utc_now()),
+            "api-client",
+            json.dumps(details, sort_keys=True, separators=(",", ":"), allow_nan=False),
+        ),
+    )
+
+
 def shipment_from_row(row: sqlite3.Row) -> dict[str, Any]:
     return dict(row)
 
@@ -63,6 +87,18 @@ def create_shipment(connection: sqlite3.Connection, data: dict[str, Any]) -> dic
                 to_iso(data.get("eta_utc")), now, now,
             ),
         )
+        _record_audit_event(
+            connection,
+            shipment_id,
+            "shipment.created",
+            {
+                "reference": data["reference"],
+                "status": data.get("status", "planned"),
+                "priority": data.get("priority", "normal"),
+                "target_min_c": data["target_min_c"],
+                "target_max_c": data["target_max_c"],
+            },
+        )
         connection.commit()
     except sqlite3.IntegrityError as exc:
         connection.rollback()
@@ -81,52 +117,75 @@ def get_shipment(connection: sqlite3.Connection, shipment_id: str) -> dict[str, 
 def update_shipment(
     connection: sqlite3.Connection, shipment_id: str, changes: dict[str, Any]
 ) -> dict[str, Any]:
-    shipment = get_shipment(connection, shipment_id)
-    current_status = shipment["status"]
-    next_status = changes.get("status", current_status)
-    if next_status is None:
-        changes.pop("status", None)
-        next_status = current_status
-    if next_status != current_status and next_status not in ALLOWED_TRANSITIONS[current_status]:
-        raise ConflictError(f"Shipment status cannot change from {current_status} to {next_status}.")
+    """Update a shipment and append its audit event atomically."""
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        shipment = get_shipment(connection, shipment_id)
+        current_status = shipment["status"]
+        next_status = changes.get("status", current_status)
+        if next_status is None:
+            changes.pop("status", None)
+            next_status = current_status
+        if next_status != current_status and next_status not in ALLOWED_TRANSITIONS[current_status]:
+            raise ConflictError(
+                f"Shipment status cannot change from {current_status} to {next_status}."
+            )
 
-    updated_low = changes.get("target_min_c", shipment["target_min_c"])
-    updated_high = changes.get("target_max_c", shipment["target_max_c"])
-    if updated_low is None:
-        updated_low = shipment["target_min_c"]
-    if updated_high is None:
-        updated_high = shipment["target_max_c"]
-    if updated_low >= updated_high:
-        raise ConflictError("The minimum temperature must remain lower than the maximum.")
+        updated_low = changes.get("target_min_c", shipment["target_min_c"])
+        updated_high = changes.get("target_max_c", shipment["target_max_c"])
+        if updated_low is None:
+            updated_low = shipment["target_min_c"]
+        if updated_high is None:
+            updated_high = shipment["target_max_c"]
+        if updated_low >= updated_high:
+            raise ConflictError("The minimum temperature must remain lower than the maximum.")
 
-    allowed = {"carrier", "status", "priority", "target_min_c", "target_max_c", "eta_utc"}
-    filtered = {
-        key: value for key, value in changes.items()
-        if key in allowed and (value is not None or key == "eta_utc")
-    }
-    if not filtered:
-        raise ConflictError("No editable fields were provided.")
-    if "eta_utc" in filtered:
-        filtered["eta_utc"] = to_iso(filtered["eta_utc"])
-    assignments = [f"{key} = ?" for key in filtered]
-    values = list(filtered.values())
-    if next_status == "delivered" and current_status != "delivered":
-        assignments.append("delivered_at = ?")
-        values.append(to_iso(utc_now()))
-    assignments.append("updated_at = ?")
-    values.extend([to_iso(utc_now()), shipment_id])
-    connection.execute(
-        f"UPDATE shipments SET {', '.join(assignments)} WHERE id = ?",
-        values,
-    )
-    connection.commit()
-    return get_shipment(connection, shipment_id)
+        allowed = {"carrier", "status", "priority", "target_min_c", "target_max_c", "eta_utc"}
+        filtered = {
+            key: value
+            for key, value in changes.items()
+            if key in allowed and (value is not None or key == "eta_utc")
+        }
+        if not filtered:
+            raise ConflictError("No editable fields were provided.")
+        if "eta_utc" in filtered:
+            filtered["eta_utc"] = to_iso(filtered["eta_utc"])
+
+        before = {key: shipment.get(key) for key in filtered}
+        assignments = [f"{key} = ?" for key in filtered]
+        values = list(filtered.values())
+        if next_status == "delivered" and current_status != "delivered":
+            assignments.append("delivered_at = ?")
+            values.append(to_iso(utc_now()))
+        assignments.append("updated_at = ?")
+        values.extend([to_iso(utc_now()), shipment_id])
+        connection.execute(
+            f"UPDATE shipments SET {', '.join(assignments)} WHERE id = ?",
+            values,
+        )
+        updated = get_shipment(connection, shipment_id)
+        _record_audit_event(
+            connection,
+            shipment_id,
+            "shipment.updated",
+            {
+                "reference": shipment["reference"],
+                "changed_fields": sorted(filtered),
+                "before": before,
+                "after": {key: updated.get(key) for key in filtered},
+            },
+        )
+        connection.commit()
+        return updated
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def add_telemetry(
     connection: sqlite3.Connection, shipment_id: str, data: dict[str, Any]
 ) -> dict[str, Any]:
-    get_shipment(connection, shipment_id)
+    shipment = get_shipment(connection, shipment_id)
     recorded_at = data["recorded_at"].astimezone(UTC)
     if recorded_at > utc_now().replace(microsecond=0) + timedelta(minutes=5):
         raise ConflictError("Telemetry timestamp cannot be more than five minutes in the future.")
@@ -144,6 +203,20 @@ def add_telemetry(
             data.get("humidity_percent"), int(bool(data.get("door_open", False))),
             data.get("source", "manual"), created_at,
         ),
+    )
+    _record_audit_event(
+        connection,
+        shipment_id,
+        "telemetry.recorded",
+        {
+            "reference": shipment["reference"],
+            "telemetry_id": telemetry_id,
+            "recorded_at": to_iso(recorded_at),
+            "temperature_c": data["temperature_c"],
+            "humidity_percent": data.get("humidity_percent"),
+            "door_open": bool(data.get("door_open", False)),
+            "source": data.get("source", "manual"),
+        },
     )
     connection.commit()
     row = connection.execute("SELECT * FROM telemetry WHERE id = ?", (telemetry_id,)).fetchone()
@@ -250,3 +323,40 @@ def list_shipments(
         [*params, limit, offset],
     ).fetchall()
     return [shipment_from_row(row) for row in rows], total
+
+
+def list_audit_events(
+    connection: sqlite3.Connection,
+    shipment_id: str | None = None,
+    event_type: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return newest audit events with optional filters and offset pagination."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if shipment_id:
+        clauses.append("shipment_id = ?")
+        params.append(shipment_id)
+    if event_type:
+        clauses.append("event_type = ?")
+        params.append(event_type)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    total = connection.execute(
+        f"SELECT COUNT(*) AS count FROM audit_events {where}", params
+    ).fetchone()["count"]
+    rows = connection.execute(
+        f"""
+        SELECT id, shipment_id, event_type, occurred_at, actor, details_json
+        FROM audit_events {where}
+        ORDER BY occurred_at DESC, id DESC
+        LIMIT ? OFFSET ?
+        """,
+        [*params, limit, offset],
+    ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        item["details"] = json.loads(item.pop("details_json"))
+        items.append(item)
+    return items, total

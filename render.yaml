@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: crop-cold-chain-platform
+    runtime: docker
+    plan: starter
+    region: singapore
+    branch: main
+    autoDeploy: false
+    healthCheckPath: /health/ready
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: CROP_ENV
+        value: production
+      - key: CROP_DATABASE_PATH
+        value: /app/data/crop.db
+      - key: PORT
+        value: "8000"
+      - key: CROP_API_KEY
+        generateValue: true
+    disk:
+      name: crop-data
+      mountPath: /app/data
+      sizeGB: 10

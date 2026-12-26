@@ -41,6 +41,25 @@
     const dialog = document.getElementById(id);
     if (dialog?.open) dialog.close();
   }
+  function auditDescription(event) {
+    const details = event.details || {};
+    if (event.event_type === "shipment.created") {
+      return "Shipment registered with " + safe(title(details.status || "planned")) + " status.";
+    }
+    if (event.event_type === "shipment.updated") {
+      const fields = (details.changed_fields || []).join(", ");
+      const statusChange = details.before?.status !== details.after?.status
+        ? " Status: " + title(details.before?.status) + " → " + title(details.after?.status) + "."
+        : "";
+      return "Updated " + safe(fields || "shipment details") + "." + safe(statusChange);
+    }
+    if (event.event_type === "telemetry.recorded") {
+      return "Recorded " + safe(temp(details.temperature_c)) + " from " +
+        safe(details.source || "sensor") + (details.door_open ? " with door open." : ".");
+    }
+    return "Operational event recorded.";
+  }
+
   function riskMarkup(risk) {
     const level = risk?.level || "unknown";
     const score = risk?.score === null || risk?.score === undefined ? "No data" : risk.score + "/100";
@@ -148,6 +167,9 @@
       const readings = (item.telemetry || []).slice(0, 4).map((reading) =>
         '<div class="detail-reason">' + safe(dateText(reading.recorded_at)) + ' · ' + safe(temp(reading.temperature_c)) + ' · ' +
         (reading.door_open ? "Door open" : "Door closed") + '</div>').join("");
+      const activity = (item.audit_events || []).map((entry) =>
+        '<div class="detail-reason"><strong>' + safe(title(entry.event_type)) + '</strong> · ' +
+        safe(dateText(entry.occurred_at)) + '<br>' + auditDescription(entry) + '</div>').join("");
       $("#detail-title").textContent = item.reference;
       $("#detail-content").innerHTML = '<div class="detail-grid">' +
         '<div class="detail-cell"><small>Product</small><strong>' + safe(item.product_name) + '</strong></div>' +
@@ -161,6 +183,7 @@
         '<div class="detail-section"><h3>Risk factors</h3>' + (reasons || '<div class="detail-reason">No active risk factors recorded.</div>') + '</div>' +
         '<div class="detail-section"><h3>Operator recommendations</h3>' + (recommendations || '<div class="detail-reason">No recommendation is available.</div>') + '</div>' +
         '<div class="detail-section"><h3>Latest telemetry</h3>' + (readings || '<div class="detail-reason">No readings recorded.</div>') + '</div>' +
+        '<div class="detail-section"><h3>Recent activity</h3>' + (activity || '<div class="detail-reason">No activity recorded.</div>') + '</div>' +
         '<div class="detail-actions"><select id="detail-status" aria-label="New shipment status">' +
         ["planned","in_transit","exception","delivered","cancelled"].map((value) =>
           '<option value="' + value + '"' + (item.status === value ? " selected" : "") + '>' + safe(title(value)) + '</option>').join("") +

@@ -10,7 +10,7 @@ services:
       CROP_DATABASE_PATH: /app/data/crop.db
       CROP_API_KEY: ${CROP_API_KEY:?Set CROP_API_KEY before starting the service}
     ports:
-      - "${CROP_PORT:-8000}:8000"
+      - "127.0.0.1:${CROP_PORT:-8000}:8000"
     volumes:
       - crop-data:/app/data
     read_only: true
@@ -20,12 +20,19 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    init: true
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"
       interval: 30s
       timeout: 3s
       retries: 3
