@@ -295,7 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def audit_events(
         connection: Annotated[sqlite3.Connection, Depends(database)],
         shipment_id: str | None = Query(default=None, min_length=1, max_length=36),
-        event_type: AuditEventType | None = Query(default=None),
+        event_type: Annotated[AuditEventType | None, Query()] = None,
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
     ):
@@ -311,7 +311,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/recommendations", tags=["operations"])
     def recommendations(
         connection: Annotated[sqlite3.Connection, Depends(database)],
-        level: RiskLevel | None = Query(default=None),
+        level: Annotated[RiskLevel | None, Query()] = None,
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
     ):
