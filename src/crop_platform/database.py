@@ -40,6 +40,37 @@ CREATE INDEX IF NOT EXISTS idx_shipments_status ON shipments(status);
 CREATE INDEX IF NOT EXISTS idx_shipments_updated ON shipments(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_telemetry_shipment_time
     ON telemetry(shipment_id, recorded_at DESC);
+
+-- Append-only operational history. ON DELETE RESTRICT prevents a shipment deletion
+-- from silently removing the history associated with it.
+CREATE TABLE IF NOT EXISTS audit_events (
+    id TEXT PRIMARY KEY,
+    shipment_id TEXT NOT NULL REFERENCES shipments(id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL
+        CHECK (event_type IN ('shipment.created', 'shipment.updated', 'telemetry.recorded')),
+    occurred_at TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT 'api-client',
+    details_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_events_time
+    ON audit_events(occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_events_shipment_time
+    ON audit_events(shipment_id, occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_events_type_time
+    ON audit_events(event_type, occurred_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'audit_events are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN
+    SELECT RAISE(ABORT, 'audit_events are append-only');
+END;
 """
 
 

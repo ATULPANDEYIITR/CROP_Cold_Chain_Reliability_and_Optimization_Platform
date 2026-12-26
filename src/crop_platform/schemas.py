@@ -10,6 +10,10 @@ ShipmentStatus = Literal[
     "planned", "in_transit", "delivered", "exception", "cancelled"
 ]
 ShipmentPriority = Literal["low", "normal", "high"]
+AuditEventType = Literal[
+    "shipment.created", "shipment.updated", "telemetry.recorded"
+]
+RiskLevel = Literal["unknown", "low", "moderate", "high", "critical"]
 
 
 def require_timezone(value: datetime | None) -> datetime | None:

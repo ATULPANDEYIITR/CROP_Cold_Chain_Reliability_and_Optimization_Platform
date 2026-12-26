@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .database import connect, initialize_database
-from .schemas import ShipmentCreate, ShipmentUpdate, TelemetryCreate
+from .schemas import AuditEventType, RiskLevel, ShipmentCreate, ShipmentUpdate, TelemetryCreate
 from .services import (
     ConflictError,
     NotFoundError,
@@ -23,6 +23,7 @@ from .services import (
     get_risk,
     get_risks,
     get_shipment,
+    list_audit_events,
     list_shipments,
     list_telemetry,
     update_shipment,
@@ -218,12 +219,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             item = get_shipment(connection, shipment_id)
             readings = list_telemetry(connection, shipment_id, limit=100)
+            activity, _ = list_audit_events(
+                connection, shipment_id=shipment_id, limit=10, offset=0
+            )
         except NotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {
             **item,
             "risk": get_risk(connection, item),
             "telemetry": readings,
+            "audit_events": activity,
         }
 
     @app.patch(
@@ -280,24 +285,58 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"items": items, "total": len(items)}
 
+    @app.get("/api/v1/audit-events", tags=["operations"])
+    def audit_events(
+        connection: Annotated[sqlite3.Connection, Depends(database)],
+        shipment_id: str | None = Query(default=None, min_length=1, max_length=36),
+        event_type: AuditEventType | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ):
+        items, total = list_audit_events(
+            connection,
+            shipment_id=shipment_id,
+            event_type=event_type,
+            limit=limit,
+            offset=offset,
+        )
+        return {"items": items, "total": total, "limit": limit, "offset": offset}
+
     @app.get("/api/v1/recommendations", tags=["operations"])
-    def recommendations(connection: Annotated[sqlite3.Connection, Depends(database)]):
-        items, _ = list_shipments(connection, limit=100)
+    def recommendations(
+        connection: Annotated[sqlite3.Connection, Depends(database)],
+        level: RiskLevel | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ):
+        # Risk scoring is CPU- and I/O-bounded to a documented candidate window.
+        candidates, _ = list_shipments(connection, limit=1000)
         eligible = [
-            item for item in items
+            item for item in candidates
             if item["status"] not in {"delivered", "cancelled"}
         ]
         risk_by_id = get_risks(connection, eligible)
-        result = []
+        matches = []
         for item in eligible:
             risk = risk_by_id[item["id"]]
-            if risk["level"] in {"moderate", "high", "critical", "unknown"}:
-                result.append({
+            include = (
+                risk["level"] == level
+                if level is not None
+                else risk["level"] in {"moderate", "high", "critical", "unknown"}
+            )
+            if include:
+                matches.append({
                     "shipment_id": item["id"],
                     "reference": item["reference"],
                     "risk": risk,
                 })
-        return {"items": result, "total": len(result)}
+        return {
+            "items": matches[offset : offset + limit],
+            "total": len(matches),
+            "limit": limit,
+            "offset": offset,
+            "evaluated_shipments": len(candidates),
+        }
 
     app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")
     return app

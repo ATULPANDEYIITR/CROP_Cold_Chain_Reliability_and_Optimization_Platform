@@ -4,7 +4,7 @@
 
 - Repository: `ATULPANDEYIITR/CROP_Cold_Chain_Reliability_and_Optimization_Platform`.
 - Default branch: `main`; it was unprotected when inspected.
-- Current code head before this progress update: `04617f41d5b458071daebcd42dd652ce7c84bc97`.
+- Main branch head at the start of the 2026-12-26 follow-on work: `fd93b55852731388e1ee472ac1c104590fc58ee7`.
 - Original head: `7ffd3907efd8d746ed4bb1fad8960137eab805ca`.
 - Backup branch: `backup-before-agent` points exactly to the original head. The connected GitHub actions do not expose tag creation, so the requested backup tag could not be made.
 
@@ -36,7 +36,7 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - [x] Implemented a responsive browser dashboard, shipment creation/search/detail, telemetry entry, status updates, and API-key settings.
 - [x] The dashboard connection indicator now reflects successful or failed API requests instead of displaying a static connected status.
 - [x] Added API-key enforcement for all `/api/*` routes when configured, production startup validation, and HTTP security headers.
-- [x] Added 16 meaningful tests across risk scoring, API validation/authentication, persistence, shipment lifecycle, and application metadata; removed the original unconditional passing test.
+- [x] Added 20 meaningful tests across risk scoring, API validation/authentication, persistence, shipment lifecycle, and application metadata; removed the original unconditional passing test.
 - [x] Added opt-in synthetic demo seeding, dependencies/configuration, Ruff settings, GitHub Actions CI, Dependabot, Dockerfile, Compose deployment, and security guidance.
 - [x] Added README, CHANGELOG, and SECURITY documentation.
 - [x] Corrected syntax and timezone defects surfaced by CI.
@@ -57,6 +57,7 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - GitHub access: verified; connected account has admin and push permission. Repository visibility was unchanged; `main` was updated directly.
 - GitHub Actions run `51502543651` on code commit `c5bcdf80a3773a1def0036aae29cc7bf51d0c87a`: Python 3.13 completed Ruff (`All checks passed`), pytest (`16 passed, 1 warning`), and Python bytecode compilation successfully. The overall workflow was later cancelled by the configured concurrency policy when a subsequent UI commit was pushed. Python 3.11, Python 3.12, and the Docker image build therefore remain unverified for this revision.
 - GitHub Actions run `51502651217` for code head `04617f41d5b458071daebcd42dd652ce7c84bc97`: queued at the last check; no conclusion was available yet.
+- Most recent CROP CI run on `fd93b55852731388e1ee472ac1c104590fc58ee7` (run `51503211123`): failed at Ruff on all three Python versions because `tests/test_api.py` used `str(temperature)` inside an f-string. Tests, compilation, and image build were skipped. The follow-on branch corrects this lint issue.
 - Local clone: attempted with `git clone --depth 1`; failed because this environment could not resolve `github.com` (DNS/network error). The repository could not be checked out locally.
 - Local test/build status: no local test, Ruff, compileall, Docker build, or application runtime result is claimed.
 - Deployment: Docker and Compose deployment configuration is prepared, but no host, deployment credentials, or existing deployment configuration was available. No live URL is claimed.
@@ -69,3 +70,15 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - Production requires a shared API key. HTTPS, network restriction, backup protection, monitoring, user/role identity, and a formal security review remain deployment responsibilities.
 - Risk output is an operational heuristic, not a validated food-safety, shelf-life, or product-disposition model.
 - Do not publish a release or claim production deployment without executable verification.
+
+
+## Follow-on development — 2026-12-26
+
+- Working branch: `feature/operational-audit-history`, created from the inspected `main` head. The default branch is not modified by this work.
+- Added an append-only `audit_events` table with indexed lookup paths and SQLite triggers that reject updates and deletes.
+- Shipment creation, shipment updates, and telemetry ingestion now append audit events in the same database transaction as the operation.
+- Added a protected, filtered, paginated `GET /api/v1/audit-events` endpoint and recent activity in shipment detail views.
+- Added risk-level filtering and pagination to recommendations. The endpoint explicitly reports the number of evaluated shipments and evaluates at most the latest 1,000 candidates.
+- Added regression tests for audit creation/update/telemetry events, API-key enforcement, invalid filters, append-only guards, and recommendation pagination.
+- Corrected the Ruff f-string conversion flagged by the latest main-branch CI run.
+- CI execution, application runtime, Docker build, and deployment verification for this follow-on branch remain pending until GitHub Actions runs against the pull request. No local test or production result is claimed.

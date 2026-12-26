@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, UTC
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.crop_platform.api import create_app
 from src.crop_platform.config import Settings
+from src.crop_platform.database import connect
 
 
 API_KEY = "test-api-key-which-is-long-enough-12345"
@@ -175,7 +177,7 @@ def test_batched_shipment_list_keeps_risk_isolated_per_shipment(client):
 
 @pytest.mark.parametrize("temperature", [float("nan"), float("inf"), -float("inf")])
 def test_non_finite_telemetry_temperatures_are_rejected(client, temperature):
-    created = create_shipment(client, f"SHP-NONFINITE-{str(temperature)}")
+    created = create_shipment(client, f"SHP-NONFINITE-{temperature!s}")
     response = client.post(
         f"/api/v1/shipments/{created['id']}/telemetry",
         json={"temperature_c": temperature},
@@ -205,3 +207,111 @@ def test_production_requires_a_nonblank_long_api_key(tmp_path, api_key):
     )
     with pytest.raises(ValueError, match="CROP_API_KEY"):
         settings.validate()
+
+
+def test_audit_history_records_creation_update_and_telemetry(client):
+    created = create_shipment(client, "SHP-AUDIT-001")
+    headers = {"X-API-Key": API_KEY}
+
+    updated = client.patch(
+        f"/api/v1/shipments/{created['id']}",
+        json={"status": "in_transit", "priority": "high"},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+
+    telemetry = client.post(
+        f"/api/v1/shipments/{created['id']}/telemetry",
+        json={"temperature_c": 5.5, "humidity_percent": 72, "door_open": False},
+        headers=headers,
+    )
+    assert telemetry.status_code == 201
+
+    response = client.get(
+        f"/api/v1/audit-events?shipment_id={created['id']}",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert [event["event_type"] for event in data["items"]] == [
+        "telemetry.recorded",
+        "shipment.updated",
+        "shipment.created",
+    ]
+    update_event = data["items"][1]
+    assert update_event["details"]["before"]["status"] == "planned"
+    assert update_event["details"]["after"]["status"] == "in_transit"
+    assert update_event["actor"] == "api-client"
+
+    page = client.get(
+        f"/api/v1/audit-events?shipment_id={created['id']}&limit=2&offset=2",
+        headers=headers,
+    )
+    assert page.status_code == 200
+    assert page.json()["total"] == 3
+    assert len(page.json()["items"]) == 1
+    assert page.json()["items"][0]["event_type"] == "shipment.created"
+
+
+def test_audit_history_requires_api_key_and_valid_filters(client):
+    assert client.get("/api/v1/audit-events").status_code == 401
+    invalid = client.get(
+        "/api/v1/audit-events?event_type=unknown",
+        headers={"X-API-Key": API_KEY},
+    )
+    assert invalid.status_code == 422
+
+
+def test_audit_events_are_append_only(client):
+    created = create_shipment(client, "SHP-AUDIT-IMMUTABLE")
+    connection = connect(client.app.state.settings.database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE audit_events SET actor = 'tampered' WHERE shipment_id = ?",
+                (created["id"],),
+            )
+    finally:
+        connection.close()
+
+
+def test_recommendations_support_risk_filter_and_pagination(client):
+    first = create_shipment(client, "SHP-REC-001")
+    second = create_shipment(client, "SHP-REC-002")
+    headers = {"X-API-Key": API_KEY}
+
+    for item in (first, second):
+        response = client.post(
+            f"/api/v1/shipments/{item['id']}/telemetry",
+            json={"temperature_c": 15.0},
+            headers=headers,
+        )
+        assert response.status_code == 201
+
+    response = client.get(
+        "/api/v1/recommendations?level=critical&limit=1&offset=1",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 2
+    assert len(data["items"]) == 1
+    assert data["items"][0]["risk"]["level"] == "critical"
+    assert data["limit"] == 1
+    assert data["offset"] == 1
+
+    low_risk = create_shipment(client, "SHP-REC-LOW")
+    low_telemetry = client.post(
+        f"/api/v1/shipments/{low_risk['id']}/telemetry",
+        json={"temperature_c": 5.0},
+        headers=headers,
+    )
+    assert low_telemetry.status_code == 201
+    low_response = client.get(
+        "/api/v1/recommendations?level=low",
+        headers=headers,
+    )
+    assert low_response.status_code == 200
+    assert low_response.json()["total"] == 1
+    assert low_response.json()["items"][0]["risk"]["level"] == "low"

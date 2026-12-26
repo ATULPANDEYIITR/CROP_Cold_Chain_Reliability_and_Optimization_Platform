@@ -10,6 +10,7 @@ The initial release is a single-instance FastAPI application with SQLite persist
 - **Temperature telemetry:** record temperature, optional humidity, door-open state, timestamp, and source against a shipment.
 - **Cold-chain compliance:** calculate the percentage of recorded samples inside the shipment's configured temperature band.
 - **Risk queue:** assess recorded samples using a deterministic, explainable heuristic and prioritise shipments for operator review.
+- **Operational history:** retain append-only shipment creation, shipment update, and telemetry-ingestion events; inspect recent activity from shipment details or the audit API.
 - **Shipment lifecycle:** move shipments through validated states and retain delivery timestamps.
 - **Operations dashboard:** show live counts, the recent shipment register, temperature compliance, and risk factors.
 - **API protection:** optionally require an API key for all API routes; production mode requires it.
@@ -83,7 +84,7 @@ For any shared or production environment:
 4. Restrict network access to the service and protect database backups.
 5. Rotate the shared key after staff or system access changes.
 
-The initial release uses a single shared API key, not individual user accounts or role-based access control. Add an identity provider and a managed database before exposing a multi-user, multi-replica deployment to the public internet.
+The initial release uses a single shared API key, not individual user accounts or role-based access control. Audit events therefore identify the actor only as `api-client`, not as a named operator. Add an identity provider and a managed database before exposing a multi-user, multi-replica deployment to the public internet.
 
 ## Use the dashboard
 
@@ -94,6 +95,8 @@ The initial release uses a single shared API key, not individual user accounts o
 5. Use search and the status filter to narrow the shipment register.
 
 Allowed shipment statuses are `planned`, `in_transit`, `exception`, `delivered`, and `cancelled`. Status transitions are validated; delivered and cancelled shipments are terminal.
+
+Shipment details include the latest 10 operational events. Each successful create, update, or telemetry-ingestion transaction writes its corresponding event before commit, so the business change and its history record succeed or fail together. Events are append-only within the application database; this is not tamper-proof storage against a database administrator or host compromise. The recorded actor is `api-client` because the current shared-key model cannot identify individual operators.
 
 ### Optional synthetic demo data
 
@@ -121,7 +124,7 @@ The final score is capped at 100. Levels are Low (0–24), Moderate (25–49), H
 
 Recommendations are rule-based prompts for an operator to investigate. Follow approved site procedures, validated sensor practices, and qualified food-safety guidance. CROP never issues an automatic refrigeration command, changes a route, or determines whether a product can be released.
 
-**Metric definitions:** temperature compliance is the proportion of stored telemetry samples within their shipment's configured band. It is sample-count weighted, not time weighted. The risk engine evaluates up to the latest 500 readings per shipment. The dashboard risk/attention queue is calculated from the latest 1,000 shipments by priority and update time, while the headline shipment and telemetry counts are database-wide.
+**Metric definitions:** temperature compliance is the proportion of stored telemetry samples within their shipment's configured band. It is sample-count weighted, not time weighted. The risk engine evaluates up to the latest 500 readings per shipment. The dashboard risk/attention queue and recommendations endpoint evaluate at most the latest 1,000 shipments by priority and update time; the recommendations response exposes `evaluated_shipments` so this candidate bound is visible. The headline shipment and telemetry counts are database-wide.
 
 ## API
 
@@ -138,7 +141,8 @@ All API responses are JSON. When an API key is configured, pass `X-API-Key: <key
 | PATCH | `/api/v1/shipments/{id}` | Update carrier, status, priority, temperature band, or ETA. |
 | POST | `/api/v1/shipments/{id}/telemetry` | Ingest a temperature reading. |
 | GET | `/api/v1/shipments/{id}/telemetry` | List telemetry readings. |
-| GET | `/api/v1/recommendations` | Shipments with unknown or elevated risk assessments. |
+| GET | `/api/v1/recommendations` | Shipments with unknown or elevated risk assessments; supports `level`, `limit`, and `offset`. |
+| GET | `/api/v1/audit-events` | Append-only operational history; supports `shipment_id`, `event_type`, `limit`, and `offset`. |
 
 Example shipment payload:
 
@@ -182,21 +186,21 @@ Browser dashboard (static HTML / CSS / JavaScript)
                        |
                        v
               SQLite (WAL + indexes)
-          shipments | telemetry samples
+       shipments | telemetry | audit events
 ```
 
 Key modules:
 
 - `src/crop_platform/api.py`: HTTP routes, middleware, application factory.
 - `config.py`: environment-backed configuration and production checks.
-- `database.py`: SQLite schema, foreign keys, indexes, and connections.
+- `database.py`: SQLite schema, foreign keys, indexes, append-only audit guards, and connections.
 - `schemas.py`: request validation and timezone normalization.
 - `services.py`: shipment lifecycle and persistence operations.
 - `risk.py`: versioned heuristic and operator recommendations.
 - `static/`: accessible responsive dashboard assets.
 - `scripts/seed_demo.py`: explicit synthetic demo-data generator.
 
-SQLite is suitable for this single-instance starter deployment. Use a managed relational database and a migration strategy before scaling to multiple application replicas or high-volume telemetry ingestion. The initial release does not include a vendor IoT adapter, geospatial route solver, notification provider, or automated control-plane integration.
+SQLite is suitable for this single-instance starter deployment. Startup creates missing tables and indexes, including the additive audit-events table, without rewriting existing records. This is not a versioned migration framework. Use a managed relational database and a formal migration strategy before scaling to multiple application replicas or high-volume telemetry ingestion. The initial release does not include a vendor IoT adapter, geospatial route solver, notification provider, or automated control-plane integration.
 
 ## Tests and code quality
 
@@ -230,6 +234,8 @@ GitHub Actions runs Ruff, the test suite, Python bytecode compilation, and a Doc
 ## Troubleshooting
 
 - **401 on dashboard/API:** open API settings and provide the configured key. Confirm the server and browser use the same key.
+- **Missing audit history:** events are recorded only for operations performed after the audit table was introduced; older shipment and telemetry records are not backfilled.
+- **Audit event update/delete is rejected:** event rows are append-only by SQLite triggers. Use the documented retention/archival process rather than editing historical rows.
 - **Production startup fails:** set `CROP_API_KEY` to at least 24 characters and set `CROP_ENV=production`.
 - **Database cannot be opened:** check that the service user can write to the configured database directory or mounted volume.
 - **No compliance value:** no telemetry is stored yet. Record readings; CROP intentionally does not assume compliance from missing data.

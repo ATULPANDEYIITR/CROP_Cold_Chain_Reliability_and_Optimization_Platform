@@ -11,6 +11,8 @@ All notable changes to this project are documented here.
 - Dashboard metrics for shipments, telemetry, sample compliance, and attention triage.
 - Responsive browser dashboard with shipment creation, detail views, status updates, and telemetry forms.
 - Optional shared API-key guard, production configuration validation, and HTTP security headers.
+- Append-only operational event history for shipment creation, shipment updates, and telemetry ingestion, with a protected audit API and recent-activity shipment detail view.
+- Risk-level filtering and offset pagination for recommendations; clarified the evaluated-candidate window.
 - Unit/API tests, explicit opt-in synthetic demo seeding, GitHub Actions CI, Dockerfile, and Compose deployment.
 - Product, setup, API, architecture, scoring, deployment, and troubleshooting documentation.
 

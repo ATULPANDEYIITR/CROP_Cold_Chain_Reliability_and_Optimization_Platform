@@ -15,7 +15,7 @@ Security reports should identify the affected CROP revision, deployment mode, an
 
 ## Current limitations
 
-The first release uses a single shared API key rather than individual users, roles, or per-device credentials. It does not implement rate limiting, audit-grade identity attribution, or external secret management. Do not expose it directly to the public internet without compensating controls and a security review.
+The first release uses a single shared API key rather than individual users, roles, or per-device credentials. Operational events are recorded in an append-only SQLite table with update/delete guards, but the actor is only identified as `api-client`; this is not audit-grade identity attribution or tamper-proof external logging. A host or database administrator can still replace the database or alter its schema. The application does not implement rate limiting or external secret management. Do not expose it directly to the public internet without compensating controls and a security review.
 
 ## Reporting
 
