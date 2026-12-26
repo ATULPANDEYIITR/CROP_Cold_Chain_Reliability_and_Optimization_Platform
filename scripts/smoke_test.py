@@ -20,8 +20,19 @@ def request_json(base_url: str, path: str, api_key: str) -> dict:
             raise RuntimeError(f"{path}: expected HTTP 200, received {response.status}")
         payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict):
-            raise RuntimeError(f"{path}: expected a JSON object response.")
+            raise TypeError(f"{path}: expected a JSON object response.")
         return payload
+
+
+def request_text(base_url: str, path: str) -> str:
+    request = Request(base_url.rstrip("/") + path, headers={"Accept": "text/html, */*"})
+    with urlopen(request, timeout=8) as response:
+        if response.status != 200:
+            raise RuntimeError(f"{path}: expected HTTP 200, received {response.status}")
+        body = response.read().decode("utf-8")
+        if not body.strip():
+            raise RuntimeError(f"{path}: response body is empty.")
+        return body
 
 
 def main() -> int:
@@ -38,12 +49,27 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    failures = 0
+    static_checks = (
+        ("/", "dashboard HTML"),
+        ("/assets/app.js", "dashboard JavaScript"),
+        ("/assets/styles.css", "dashboard stylesheet"),
+    )
+    for path, label in static_checks:
+        try:
+            body = request_text(args.base_url, path)
+            if path == "/" and "/assets/app.js" not in body:
+                raise RuntimeError("Dashboard HTML does not reference its application script.")
+            print(f"PASS {label}: {path}")
+        except (URLError, TimeoutError, ValueError, RuntimeError, TypeError) as exc:
+            print(f"FAIL {label}: {exc}", file=sys.stderr)
+            failures += 1
+
     checks = (
         ("/health/live", "process"),
         ("/health/ready", "database"),
         ("/api/v1/dashboard", "dashboard API"),
     )
-    failures = 0
     for path, label in checks:
         try:
             payload = request_json(args.base_url, path, args.api_key)
