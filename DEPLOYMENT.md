@@ -84,7 +84,7 @@ CROP_API_KEY='<the configured key>' python -m scripts.smoke_test \
   --base-url http://127.0.0.1:8000
 ~~~
 
-The smoke test checks liveness, database readiness, and authenticated dashboard access. It is read-only and does not insert demo or operational records.
+The smoke test checks the dashboard HTML, JavaScript and stylesheet assets, process liveness, database readiness, and authenticated dashboard API access. It is read-only and does not insert demo or operational records.
 
 Readiness returns HTTP 503 when SQLite integrity cannot be checked or the database schema version is unsupported. Inspect container logs and run the database verification command before attempting a repair.
 

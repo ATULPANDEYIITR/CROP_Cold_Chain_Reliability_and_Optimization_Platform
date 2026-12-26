@@ -151,3 +151,38 @@ def test_backup_rejects_the_live_database_as_its_own_destination(tmp_path):
     create_database_with_shipment(database, "SAME-001")
     with pytest.raises(ValueError, match="must differ"):
         backup_database(database, database)
+
+
+def test_verification_rejects_a_valid_but_non_crop_database(tmp_path):
+    path = tmp_path / "empty.sqlite"
+    connection = sqlite3.connect(path)
+    connection.close()
+
+    with pytest.raises(sqlite3.DatabaseError, match="missing required CROP table"):
+        verify_database(path)
+
+
+def test_restore_rejects_a_newer_schema_without_changing_target(tmp_path):
+    source = tmp_path / "source.db"
+    snapshot = tmp_path / "future-snapshot.sqlite"
+    target = tmp_path / "target.db"
+    create_database_with_shipment(source, "SOURCE-FUTURE")
+    create_database_with_shipment(target, "KEEP-TARGET")
+    backup_database(source, snapshot)
+
+    connection = sqlite3.connect(snapshot)
+    connection.execute("PRAGMA user_version = 999")
+    connection.commit()
+    connection.close()
+
+    assert verify_database(snapshot)["application_compatible"] is False
+    with pytest.raises(sqlite3.DatabaseError, match="newer than this application supports"):
+        restore_database(snapshot, target)
+
+    connection = connect(target)
+    try:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM shipments WHERE reference = 'KEEP-TARGET'"
+        ).fetchone()[0] == 1
+    finally:
+        connection.close()

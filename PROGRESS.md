@@ -104,3 +104,9 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - Added health readiness tests and an audit failure-injection test to prove shipment updates roll back if their audit event cannot be written.
 - Latest deployment hardening code, tests, and CI container smoke test have been committed to the feature branch; validation of that exact revision is pending. No local test run is claimed because this environment cannot create a local clone.
 - No production host, domain, TLS certificate, or production credentials were supplied. The Docker Compose deployment profile and runbook are prepared, but no live deployment is claimed.
+
+
+- CI run `51912248430` on commit `4514cba79ab33def51240481e32fa017e41c5ab8` reached Ruff on all three Python versions and failed on one new `TRY004` finding in the smoke-test response type check. The helper now raises `TypeError`; the next commit contains that correction.
+- Database verification now checks that the file is a CROP database with the required shipments and telemetry tables. Restore rejects snapshots created by a newer unsupported schema while still allowing supported legacy snapshots to be migrated on startup.
+- Additional regression tests cover a non-CROP SQLite file, unsupported future-schema restore rejection, readiness failure, and rollback of shipment updates when audit-event persistence fails.
+- The deployment smoke test now checks the HTML dashboard and its JavaScript/CSS assets as well as liveness, readiness, and authenticated dashboard API access.

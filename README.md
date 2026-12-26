@@ -257,7 +257,7 @@ $env:CROP_API_KEY = "your-configured-api-key"
 python -m scripts.smoke_test --base-url http://127.0.0.1:8000
 ```
 
-It checks process liveness, database readiness, and the protected dashboard API. It does not create or modify operational records.
+It checks the dashboard HTML and static assets, process liveness, database readiness, and the protected dashboard API. It does not create or modify operational records.
 
 A complete single-host deployment topology, HTTPS reverse-proxy expectations, backup/restore procedure, upgrade sequence, and production acceptance checklist are documented in [DEPLOYMENT.md](DEPLOYMENT.md).
 

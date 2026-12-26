@@ -9,6 +9,8 @@ import sqlite3
 from typing import Any
 from uuid import uuid4
 
+from .database import SCHEMA_VERSION
+
 
 def verify_database(database_path: Path) -> dict[str, Any]:
     """Run SQLite integrity and foreign-key checks without modifying the database."""
@@ -22,6 +24,12 @@ def verify_database(database_path: Path) -> dict[str, Any]:
         integrity_rows = [row[0] for row in connection.execute("PRAGMA quick_check")]
         foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
         schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        table_names = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
     finally:
         connection.close()
 
@@ -33,12 +41,18 @@ def verify_database(database_path: Path) -> dict[str, Any]:
         raise sqlite3.DatabaseError(
             f"SQLite foreign-key check found {len(foreign_key_errors)} violation(s)."
         )
+    missing_tables = {"shipments", "telemetry"} - table_names
+    if missing_tables:
+        raise sqlite3.DatabaseError(
+            "Database is missing required CROP table(s): " + ", ".join(sorted(missing_tables))
+        )
 
     return {
         "database": str(path),
         "integrity_check": "ok",
         "foreign_key_violations": 0,
         "schema_version": schema_version,
+        "application_compatible": schema_version <= SCHEMA_VERSION,
         "size_bytes": path.stat().st_size,
     }
 
@@ -95,6 +109,10 @@ def restore_database(snapshot_path: Path, destination_path: Path) -> dict[str, A
         raise ValueError("Restore snapshot and destination must be different files.")
 
     snapshot_result = verify_database(snapshot)
+    if not snapshot_result["application_compatible"]:
+        raise sqlite3.DatabaseError(
+            "Snapshot schema version is newer than this application supports."
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     safety_backup: Path | None = None
