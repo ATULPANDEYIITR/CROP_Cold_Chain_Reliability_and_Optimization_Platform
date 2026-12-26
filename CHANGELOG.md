@@ -16,6 +16,7 @@ All notable changes to this project are documented here.
 - Versioned SQLite schema migrations and process/database readiness probes.
 - Offline database backup, integrity verification, and safety-copy restore CLI.
 - Read-only deployment smoke test and CI container start/readiness/API smoke validation.
+- Central safe request-validation responses that do not echo rejected input values.
 - Docker Compose loopback-only port binding by default and bounded container log rotation.
 - Unit/API tests, explicit opt-in synthetic demo seeding, GitHub Actions CI, Dockerfile, and Compose deployment.
 - Product, setup, API, architecture, scoring, deployment, and troubleshooting documentation.

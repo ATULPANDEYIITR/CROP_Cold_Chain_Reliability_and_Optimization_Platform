@@ -190,6 +190,10 @@ def test_non_finite_telemetry_temperatures_are_rejected(client, temperature):
         headers={"X-API-Key": API_KEY, "Content-Type": "application/json"},
     )
     assert response.status_code == 422
+    errors = response.json()["detail"]
+    assert errors
+    assert all(set(error).issubset({"type", "loc", "msg"}) for error in errors)
+    assert all("input" not in error for error in errors)
 
 
 def test_unknown_shipment_fields_are_rejected(client):

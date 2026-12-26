@@ -110,3 +110,7 @@ All changes were pushed with non-force, expected-head fast-forward updates. No b
 - Database verification now checks that the file is a CROP database with the required shipments and telemetry tables. Restore rejects snapshots created by a newer unsupported schema while still allowing supported legacy snapshots to be migrated on startup.
 - Additional regression tests cover a non-CROP SQLite file, unsupported future-schema restore rejection, readiness failure, and rollback of shipment updates when audit-event persistence fails.
 - The deployment smoke test now checks the HTML dashboard and its JavaScript/CSS assets as well as liveness, readiness, and authenticated dashboard API access.
+
+
+- Pull request run `51912383790` on commit `a5d9d49026bfebb088cdc84586f7f948ab570e03`: Ruff passed on Python 3.11, 3.12, and 3.13. Python 3.12 reported 34 passing tests and 3 failing non-finite telemetry cases; inspection showed FastAPI's default validation response echoed the rejected non-finite input and then failed JSON serialization. The application now has a safe `RequestValidationError` handler that returns only `type`, `loc`, and `msg`, and the non-finite regression test asserts that input values are not reflected in error responses.
+- Exact-revision validation for the newest commit is pending. No green CI, Docker build, or production deployment is claimed yet.
